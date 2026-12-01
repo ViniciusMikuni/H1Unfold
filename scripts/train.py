@@ -155,6 +155,7 @@ if __name__ == "__main__":
         pretrain=flags.pretrain,
         load_pretrain=flags.load_pretrain,
         verbose=flags.verbose,
+        dataset=flags.dataset,
     )
 
     mfold.mc = mc

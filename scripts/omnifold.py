@@ -28,8 +28,10 @@ class Multifold:
         load_pretrain=False,
         verbose=1,
         start=0,
+        dataset="ep",
     ):
         self.version = version
+        self.dataset = dataset
         self.verbose = verbose
         self.log_file = open("log_{}.txt".format(self.version), "w")
         self.opt = utils.LoadJson(config_file)
@@ -88,12 +90,14 @@ class Multifold:
             if self.load_pretrain:
                 if hvd.rank() == 0:
                     print("Loading pretrained weights")
-                model_name = "{}/OmniFold_pretrained_step1/checkpoint".format(
-                    self.weights_folder
+                model_name = "{}/OmniFold_pretrained_{}_step1/checkpoint".format(
+                    self.weights_folder, self.dataset
                 )
                 self.model1.load_weights(model_name).expect_partial()
-                model_name = "{}/OmniFold_pretrained_step1/checkpoint".format(
-                    self.weights_folder
+                # Step 1 (Rapgap vs Djangoh) pretrained model initializes
+                # both steps; the step 2 pretrained checkpoint is not used
+                model_name = "{}/OmniFold_pretrained_{}_step1/checkpoint".format(
+                    self.weights_folder, self.dataset
                 )
                 self.model2.load_weights(model_name).expect_partial()
 
@@ -218,8 +222,8 @@ class Multifold:
                 )
             else:
                 if self.pretrain:
-                    model_name = "{}/OmniFold_pretrained_step{}/checkpoint".format(
-                        self.weights_folder, stepn
+                    model_name = "{}/OmniFold_pretrained_{}_step{}/checkpoint".format(
+                        self.weights_folder, self.dataset, stepn
                     )
                 else:
                     model_name = "{}/OmniFold_{}_iter{}_step{}/checkpoint".format(
