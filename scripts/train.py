@@ -99,21 +99,23 @@ if __name__ == "__main__":
     mc_file_names = [utils.get_sample_name(name, flags.dataset) for name in mc_names]
     data_file_names = [utils.get_sample_name("data", flags.dataset)]
 
+    # SPLITS in the config gives [first row, number of events] of each sample for each stage
+    # (pretrain, train, eval). A number of events of -1 means up to the end of the file
+    stage = "pretrain" if flags.pretrain else "train"
+    mc_split_start, mc_nmax = opt["SPLITS"]["Rapgap"][stage]
+    data_split_start, data_nmax = 0, None  # real data is not split
+
     if flags.closure or flags.pretrain:
         # use djangoh as pseudo data
         data_file_names = [utils.get_sample_name("Djangoh", flags.dataset)]
         version += "_closure"
-        # Keep closure data with around the same amount as the true data
-        nmax = 350000 if flags.closure else None
-    else:
-        nmax = None
+        data_split_start, data_nmax = opt["SPLITS"]["Djangoh"][stage]
 
     if flags.jobNum != -1:
         np.random.seed(1234 * (flags.jobNum + 1))
         if not (flags.nstrap > 0):  # ensure tf seed isn't same for multiple bootstraps
             tf.random.set_seed(1234 * (flags.jobNum + 1))
         version += f"_job{flags.jobNum}"
-    nmax = 700_000 if flags.closure else None
 
     data = Dataset(
         data_file_names,
@@ -121,7 +123,8 @@ if __name__ == "__main__":
         is_mc=False,
         rank=hvd.rank(),
         size=hvd.size(),
-        nmax = 700_000 if flags.closure else None,
+        split_start=data_split_start,
+        nmax=data_nmax,
     )  # match the normalization from MC files
 
     mc = Dataset(
@@ -130,10 +133,11 @@ if __name__ == "__main__":
         is_mc=True,
         rank=hvd.rank(),
         size=hvd.size(),
-        nmax=None if flags.pretrain else 12_500_000,
+        split_start=mc_split_start,
+        nmax=mc_nmax,
         norm=data.nmax,
         pass_reco=flags.pass_reco_only,
-    )  # Pretrain using all the events, but use smaller dataset during normal training
+    )
 
     if flags.nstrap > 0:
         assert not flags.closure and not flags.pretrain, (

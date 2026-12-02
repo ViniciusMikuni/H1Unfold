@@ -18,16 +18,20 @@ class Dataset:
         pass_fiducial=False,
         pass_reco=False,
         preprocess=True,
-        global_start=0,
-        global_end=None,
+        batch_start=None,  # Rows [batch_start, batch_end) are loaded. They must be inside the split
+        batch_end=None,  #   and default to the whole split. Set them to load only part of the split
+        split_start=0,  # The split is rows [split_start, split_start + nmax) of the file
     ):
+        # The weights are normalized over the whole split, even when only a batch of it is loaded
+        # nmax = None or -1 means the split goes up to the end of the file
         self.rank = rank
         self.size = size
         self.base_path = base_path
         self.is_mc = is_mc
-        self.nmax = nmax
-        self.global_start = global_start
-        self.global_end = global_end
+        self.nmax = None if nmax == -1 else nmax
+        self.split_start = split_start
+        self.batch_start = split_start if batch_start is None else batch_start
+        self.batch_end = batch_end
         self.preprocess = preprocess
 
         # Preprocessing parameters
@@ -107,20 +111,24 @@ class Dataset:
             # Determine the total number of event passing reco for normalization of the weights
 
             if self.nmax is None:
-                self.nmax = h5.File(os.path.join(self.base_path, f), "r")[
-                    "reco_event_features"
-                ].shape[0]
+                self.nmax = (
+                    h5.File(os.path.join(self.base_path, f), "r")[
+                        "reco_event_features"
+                    ].shape[0]
+                    - self.split_start
+                )
+            split_stop = self.split_start + self.nmax
 
             # Sum of weighted events for collisions passing the reco cuts
             pass_reco_ifile = (
                 h5.File(os.path.join(self.base_path, f), "r")["reco_event_features"][
-                    : self.nmax, -1
+                    self.split_start : split_stop, -1
                 ]
                 == 1
             )
             self.num_pass_reco += np.sum(
                 h5.File(os.path.join(self.base_path, f), "r")["reco_event_features"][
-                    : self.nmax, -2
+                    self.split_start : split_stop, -2
                 ][pass_reco_ifile]
             )
             self.unweighted_num_pass_reco += np.sum(pass_reco_ifile)
@@ -130,18 +138,21 @@ class Dataset:
             if self.is_mc and pass_fiducial:
                 keep_ifile = keep_ifile & (
                     h5.File(os.path.join(self.base_path, f), "r")["gen_event_features"][
-                        : self.nmax, -1
+                        self.split_start : split_stop, -1
                     ]
                     == 1
                 )
             self.num_events_kept += np.sum(keep_ifile)
 
-            # If no explicit batch range is given, process the full file (up to nmax)
-            global_end = self.nmax if self.global_end is None else self.global_end
-            batch_events = global_end - self.global_start
+            # If no explicit batch range is given, load the full range [split_start, split_start + nmax)
+            batch_end = split_stop if self.batch_end is None else self.batch_end
+            assert self.split_start <= self.batch_start <= batch_end <= split_stop, (
+                f"Batch [{self.batch_start}, {batch_end}) must be inside the split [{self.split_start}, {split_stop})"
+            )
+            batch_events = batch_end - self.batch_start
             per_rank = (batch_events + self.size - 1) // self.size  # ceiling division
-            start = self.global_start + self.rank * per_rank
-            end = min(start + per_rank, global_end)
+            start = self.batch_start + self.rank * per_rank
+            end = min(start + per_rank, batch_end)
 
             reco_p = h5.File(os.path.join(self.base_path, f), "r")[
                 "reco_particle_features"

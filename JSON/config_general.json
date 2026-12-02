@@ -4,4 +4,8 @@
     'MC_NAMES':['Rapgap'],
     'NBOOTSTRAP':99,
     'NITER':6,
+    'SPLITS':{
+        'Rapgap':{'pretrain':[0, 10000000], 'train':[10000000, 12500000], 'eval':[22500000, -1]},
+        'Djangoh':{'pretrain':[0, 10000000], 'train':[10000000, 700000], 'eval':[10700000, -1]},
+    },
 }

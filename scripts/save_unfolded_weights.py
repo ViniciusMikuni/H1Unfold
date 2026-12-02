@@ -45,7 +45,10 @@ def parse_arguments():
         "--niter", type=int, default=4, help="Omnifold iteration to load"
     )
     parser.add_argument(
-        "--nmax", type=int, default=10_000_000, help="Maximum number of events to load"
+        "--nmax",
+        type=int,
+        default=-1,
+        help="Maximum number of events to load from the eval split (-1 for the full split)",
     )
     parser.add_argument(
         "--batch_size", type=int, default=30_000, help="Batch size for processing"
@@ -116,9 +119,10 @@ def get_dataloaders_batch(flags, file_names, batch_start, batch_end):
                 is_mc=False,
                 rank=0,
                 size=1,
+                split_start=flags.split_start,
                 nmax=flags.nmax,
-                global_start=batch_start,
-                global_end = batch_end,
+                batch_start=batch_start,
+                batch_end=batch_end,
                 pass_reco=True,
             )
         else:
@@ -128,9 +132,10 @@ def get_dataloaders_batch(flags, file_names, batch_start, batch_end):
                 is_mc=True,
                 rank=0,
                 size=1,
+                split_start=flags.split_start,
                 nmax=flags.nmax,
-                global_start=batch_start,
-                global_end = batch_end,
+                batch_start=batch_start,
+                batch_end=batch_end,
                 pass_fiducial=not flags.reco,
                 pass_reco=flags.reco or flags.require_reco,
             )
@@ -255,11 +260,24 @@ def main():
     flags = parse_arguments()
     opt = utils.LoadJson(flags.config)
 
-    total_events = flags.nmax
+    # Eval split of this file from SPLITS in the config. Data is not split
+    if "Rapgap" in flags.file:
+        split_start, total_events = opt["SPLITS"]["Rapgap"]["eval"]
+    elif "Djangoh" in flags.file:
+        split_start, total_events = opt["SPLITS"]["Djangoh"]["eval"]
+    else:
+        split_start, total_events = 0, -1
+    if total_events == -1:  # up to the end of the file
+        with h5.File(os.path.join(flags.data_folder, flags.file), "r") as fh5:
+            total_events = fh5["reco_event_features"].shape[0] - split_start
+    if flags.nmax > 0:  # --nmax caps the number of events, e.g. for quick tests
+        total_events = min(total_events, flags.nmax)
+    # From here on flags.split_start/flags.nmax are the eval range used for loading and normalization
+    flags.split_start, flags.nmax = split_start, total_events
     batch_size = flags.batch_size
     num_batches = (total_events + batch_size - 1) // batch_size
 
-    print(f"[rank {hvd.rank()}] total_events={total_events}, num_batches={num_batches}, hvd.size()={hvd.size()}", flush=True)
+    print(f"[rank {hvd.rank()}] eval rows [{flags.split_start}, {flags.split_start + total_events}), num_batches={num_batches}, hvd.size()={hvd.size()}", flush=True)
 
     replace_string = f"unfolded_niter_{flags.niter}"
     if flags.reco:
@@ -277,8 +295,8 @@ def main():
 
     # Strided round-robin: rank r handles batches r, r+size, r+2*size, ...
     for batch_idx in range(hvd.rank(), num_batches, hvd.size()):
-        batch_start = batch_idx * batch_size
-        batch_end = min(batch_start + batch_size, total_events)
+        batch_start = flags.split_start + batch_idx * batch_size
+        batch_end = min(batch_start + batch_size, flags.split_start + total_events)
 
         print(f"[rank {hvd.rank()}] processing batch {batch_idx} events [{batch_start}, {batch_end})", flush=True)
 
