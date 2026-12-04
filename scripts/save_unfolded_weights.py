@@ -107,8 +107,11 @@ def parse_arguments():
     return flags
 
 
-def get_dataloaders_batch(flags, file_names, batch_start, batch_end):
-    """Load a batch window [batch_start, batch_end) entirely on this rank"""
+def get_dataloaders_batch(
+    flags, file_names, batch_start, batch_end, split_start, split_nevents
+):
+    """Load a batch window [batch_start, batch_end) entirely on this rank.
+    The weights are normalized over the whole split [split_start, split_start + split_nevents)"""
     dataloaders = {}
 
     for name in file_names:
@@ -119,8 +122,8 @@ def get_dataloaders_batch(flags, file_names, batch_start, batch_end):
                 is_mc=False,
                 rank=0,
                 size=1,
-                split_start=flags.split_start,
-                nmax=flags.nmax,
+                split_start=split_start,
+                nmax=split_nevents,
                 batch_start=batch_start,
                 batch_end=batch_end,
                 pass_reco=True,
@@ -132,8 +135,8 @@ def get_dataloaders_batch(flags, file_names, batch_start, batch_end):
                 is_mc=True,
                 rank=0,
                 size=1,
-                split_start=flags.split_start,
-                nmax=flags.nmax,
+                split_start=split_start,
+                nmax=split_nevents,
                 batch_start=batch_start,
                 batch_end=batch_end,
                 pass_fiducial=not flags.reco,
@@ -196,13 +199,17 @@ def load_weights_slice(flags, global_start, global_end):
     return weights
 
 
-def process_batch(flags, batch_start, batch_end, weights_dict, opt):
+def process_batch(
+    flags, batch_start, batch_end, weights_dict, opt, split_start, split_nevents
+):
     """Load and process events in [batch_start, batch_end) split across ranks"""
 
     print(f"[rank {hvd.rank()}] process_batch: loading data [{batch_start}, {batch_end})", flush=True)
 
     mc_files = [flags.file]
-    dataloaders = get_dataloaders_batch(flags, mc_files, batch_start, batch_end)
+    dataloaders = get_dataloaders_batch(
+        flags, mc_files, batch_start, batch_end, split_start, split_nevents
+    )
 
     print(f"[rank {hvd.rank()}] process_batch: undo_standardizing", flush=True)
     undo_standardizing(flags, dataloaders)
@@ -261,23 +268,22 @@ def main():
     opt = utils.LoadJson(flags.config)
 
     # Eval split of this file from SPLITS in the config. Data is not split
+    # Rows [split_start, split_start + split_nevents) are processed, and the weights are normalized over them
     if "Rapgap" in flags.file:
-        split_start, total_events = opt["SPLITS"]["Rapgap"]["eval"]
+        split_start, split_nevents = opt["SPLITS"]["Rapgap"]["eval"]
     elif "Djangoh" in flags.file:
-        split_start, total_events = opt["SPLITS"]["Djangoh"]["eval"]
+        split_start, split_nevents = opt["SPLITS"]["Djangoh"]["eval"]
     else:
-        split_start, total_events = 0, -1
-    if total_events == -1:  # up to the end of the file
+        split_start, split_nevents = 0, -1
+    if split_nevents == -1:  # up to the end of the file
         with h5.File(os.path.join(flags.data_folder, flags.file), "r") as fh5:
-            total_events = fh5["reco_event_features"].shape[0] - split_start
+            split_nevents = fh5["reco_event_features"].shape[0] - split_start
     if flags.nmax > 0:  # --nmax caps the number of events, e.g. for quick tests
-        total_events = min(total_events, flags.nmax)
-    # From here on flags.split_start/flags.nmax are the eval range used for loading and normalization
-    flags.split_start, flags.nmax = split_start, total_events
+        split_nevents = min(split_nevents, flags.nmax)
     batch_size = flags.batch_size
-    num_batches = (total_events + batch_size - 1) // batch_size
+    num_batches = (split_nevents + batch_size - 1) // batch_size
 
-    print(f"[rank {hvd.rank()}] eval rows [{flags.split_start}, {flags.split_start + total_events}), num_batches={num_batches}, hvd.size()={hvd.size()}", flush=True)
+    print(f"[rank {hvd.rank()}] eval rows [{split_start}, {split_start + split_nevents}), num_batches={num_batches}, hvd.size()={hvd.size()}", flush=True)
 
     replace_string = f"unfolded_niter_{flags.niter}"
     if flags.reco:
@@ -295,8 +301,8 @@ def main():
 
     # Strided round-robin: rank r handles batches r, r+size, r+2*size, ...
     for batch_idx in range(hvd.rank(), num_batches, hvd.size()):
-        batch_start = flags.split_start + batch_idx * batch_size
-        batch_end = min(batch_start + batch_size, flags.split_start + total_events)
+        batch_start = split_start + batch_idx * batch_size
+        batch_end = min(batch_start + batch_size, split_start + split_nevents)
 
         print(f"[rank {hvd.rank()}] processing batch {batch_idx} events [{batch_start}, {batch_end})", flush=True)
 
@@ -305,7 +311,9 @@ def main():
         else:
             weights_dict = {}
 
-        results = process_batch(flags, batch_start, batch_end, weights_dict, opt)
+        results = process_batch(
+            flags, batch_start, batch_end, weights_dict, opt, split_start, split_nevents
+        )
 
         output_file_name = f"{base_name}{replace_string}_batch{batch_idx:04d}.h5"
         output_path = os.path.join(flags.output_folder, output_file_name)
