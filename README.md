@@ -58,6 +58,11 @@ For an example for a job submission file, look at ```submit.sh``` in the scripts
 
 ## Training
 
+### Data splits for training and evaluation
+So that pretraining, training, and evaluation use independent events, the simulated samples are split between them. The split is set with `SPLITS` in `JSON/config_general.json`, where each entry is the starting event followed by the number of events. For instance, `'Rapgap':{'pretrain':[0, 10000000], 'train':[10000000, 12500000], 'eval':[22500000, -1]}` uses 10M Rapgap events starting at event 0 for pretraining, 12.5M events starting at event 10M for training, and the remaining events (denoted with -1) starting at event 22.5M for evaluation. Djangoh, used as pseudo-data for pretraining and the closure test, has its own splits. Real H1 data is never split. Changing `SPLITS` requires retraining.
+
+`evaluate.py` still assigns a weight to every event in the file. `save_unfolded_weights.py` only processes the `eval` split, and `--nmax` caps the number of events taken from it.
+
 ### Model Pre-Training
 
 You can create the pretrained model using the following commands after creating the datasets:
@@ -119,7 +124,7 @@ Key arguments:
 | `--file` | `Rapgap_Eplus0607_prep.h5` | Input MC (or data) file |
 | `--pre_weights_file` | `None` | HDF5 file with pre-evaluated unfolded weights from `evaluate.py` |
 | `--niter` | `4` | OmniFold iteration to load |
-| `--nmax` | `10000000` | Total number of events to process |
+| `--nmax` | `-1` | Maximum number of events from the eval split (-1 for the full split) |
 | `--batch_size` | `30000` | Events per rank/batch |
 | `--bootstrap` | `False` | Save per-replica bootstrap weights |
 | `--nboot` | `50` | Number of bootstrap replicas |
