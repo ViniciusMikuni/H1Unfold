@@ -18,6 +18,11 @@ def parse_arguments():
     )
     # parser.add_argument('--data_folder', default='/global/cfs/cdirs/m3246/vmikuni/H1v2/h5/', help='Folder containing data and MC files')
     parser.add_argument(
+        "--output_folder",
+        default=None,
+        help="Folder to save the file with the unfolded weights. Defaults to --data_folder",
+    )
+    parser.add_argument(
         "--weights",
         default="/global/cfs/cdirs/m3246/H1/weights/",
         help="Folder to store trained weights",
@@ -141,8 +146,14 @@ def main():
         input_file_name = os.path.join(
             flags.data_folder, utils.get_sample_name(flags.file, flags.dataset)
         )
-        output_file_name = input_file_name.replace("prep", replace_string)
-        output_file_name = os.path.join(flags.data_folder, output_file_name)
+        output_folder = (
+            flags.data_folder if flags.output_folder is None else flags.output_folder
+        )
+        os.makedirs(output_folder, exist_ok=True)
+        output_file_name = os.path.join(
+            output_folder,
+            os.path.basename(input_file_name).replace("prep", replace_string),
+        )
 
         with (
             h5.File(input_file_name, "r") as src_file,
