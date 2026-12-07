@@ -106,7 +106,10 @@ class Multifold:
             if hvd.rank() == 0:
                 print("ITERATION: {}".format(i + 1))
             self.RunStep1(i)
-            self.RunStep2(i)
+            # Only the step 1 pretrained model is loaded (it initializes both steps),
+            # so step 2 is not run when pretraining
+            if not self.pretrain:
+                self.RunStep2(i)
             self.CompileModel(self.lr, fixed=False)
 
     def RunStep1(self, i):
