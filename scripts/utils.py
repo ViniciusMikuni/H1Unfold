@@ -934,17 +934,31 @@ def get_version(dataset, flags, opt):
 
 
 def evaluate_model(
-    flags, opt, dataset, dataloaders, version=None, bootstrap=False, nboot=0
+    flags,
+    opt,
+    dataset,
+    dataloaders,
+    niter=None,
+    step=2,
+    version=None,
+    bootstrap=False,
+    nboot=0,
+    mfold=None,
 ):
+    """Evaluate the OmniFold model of iteration niter (default flags.niter) and step (1 or 2).
+    Step 1 gives the reco-level ratio, set to 1 for events failing reco.
+    Pass a Multifold built with PrepareModel() as mfold to reuse it between checkpoints"""
+    if niter is None:
+        niter = flags.niter
     if version is None:
         version = get_version(dataset, flags, opt)
 
-    model_name = "{}/OmniFold_{}_iter{}_step2/checkpoint".format(
-        flags.weights, version, flags.niter
+    model_name = "{}/OmniFold_{}_iter{}_step{}/checkpoint".format(
+        flags.weights, version, niter, step
     )
     if bootstrap:
-        model_name = "{}/OmniFold_{}_iter{}_step2_strap{}/checkpoint".format(
-            flags.weights, version, flags.niter, nboot
+        model_name = "{}/OmniFold_{}_iter{}_step{}_strap{}/checkpoint".format(
+            flags.weights, version, niter, step, nboot
         )
 
     if hvd.rank() == 0:
@@ -952,15 +966,22 @@ def evaluate_model(
         print(f"model name: {model_name}")
         print("Loading model {}".format(model_name))
 
-    from omnifold import Multifold
+    if mfold is None:
+        from omnifold import Multifold
 
-    mfold = Multifold(version=version, verbose=hvd.rank() == 0)
-    mfold.PrepareModel()
-    mfold.model2.load_weights(
-        model_name
-    ).expect_partial()  # Doesn't matter which model is loaded since both have the same architecture
-    unfolded_weights = mfold.reweight(
-        dataloaders[dataset].gen, mfold.model2_ema, batch_size=1000
-    )
-    # return unfolded_weights
+        mfold = Multifold(version=version, verbose=hvd.rank() == 0)
+        mfold.PrepareModel()
+
+    if step == 1:
+        mfold.model1.load_weights(model_name).expect_partial()
+        unfolded_weights = mfold.reweight(
+            dataloaders[dataset].reco, mfold.model1_ema, batch_size=1000
+        )
+        # Same as RunStep1 in omnifold.py: no update for events without reco
+        unfolded_weights[~dataloaders[dataset].pass_reco] = 1.0
+    else:
+        mfold.model2.load_weights(model_name).expect_partial()
+        unfolded_weights = mfold.reweight(
+            dataloaders[dataset].gen, mfold.model2_ema, batch_size=1000
+        )
     return hvd.allgather(tf.constant(unfolded_weights)).numpy()
