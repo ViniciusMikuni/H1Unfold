@@ -201,7 +201,7 @@ def main():
 
     if hvd.rank() == 0:
         print("Done with network evaluation, saving new files...")
-        replace_string = "unfolded"
+        replace_string = f"unfolded_{utils.iter_step_tag(flags.niter, flags.step)}"
         input_file_name = os.path.join(
             flags.data_folder, utils.get_sample_name(flags.file, flags.dataset)
         )

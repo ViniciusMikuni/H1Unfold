@@ -919,6 +919,19 @@ def undo_standardizing(flags, dataloaders):
 #     return mc_file_names
 
 
+def iter_step_tag(niters, steps):
+    """File name tag for the evaluated iterations and steps, e.g. iter0to3_step2 or iter0-4-7_step1-2"""
+    niters = sorted(set(niters))
+    # Checking if niters is a continuous list
+    if len(niters) > 1 and niters == list(range(niters[0], niters[-1] + 1)):
+        # Every iteration from the first to the last: write it as a range
+        iter_str = f"{niters[0]}to{niters[-1]}"
+    else:
+        iter_str = "-".join(str(i) for i in niters)
+    steps = "-".join(str(s) for s in sorted(set(steps)))
+    return f"iter{iter_str}_step{steps}"
+
+
 def get_version(dataset, flags, opt):
     version = opt["NAME"]
     if "sys" in dataset:
