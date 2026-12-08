@@ -21,6 +21,7 @@ class Dataset:
         batch_start=None,  # Rows [batch_start, batch_end) are loaded. They must be inside the split
         batch_end=None,  #   and default to the whole split. Set them to load only part of the split
         split_start=0,  # The split is rows [split_start, split_start + nmax) of the file
+        gen_only=False,  # Gen-only MC (e.g. NoRad): normalize the weights over gen-passing events
     ):
         # The weights are normalized over the whole split, even when only a batch of it is loaded
         # nmax = None or -1 means the split goes up to the end of the file
@@ -33,6 +34,7 @@ class Dataset:
         self.batch_start = split_start if batch_start is None else batch_start
         self.batch_end = batch_end
         self.preprocess = preprocess
+        self.gen_only = gen_only
 
         # Preprocessing parameters
 
@@ -63,7 +65,9 @@ class Dataset:
 
     def normalize_weights(self, norm):
         # print("Total number of reco events {}".format(self.num_pass_reco))
-        self.weight = (norm * self.weight / self.num_pass_reco).astype(np.float32)
+        # Gen-only files have no events passing reco, so normalize over gen-passing events instead
+        num_pass = self.num_pass_gen if self.gen_only else self.num_pass_reco
+        self.weight = (norm * self.weight / num_pass).astype(np.float32)
 
     def standardize(self, new_p, new_e, mask):
         mask = new_p[:, :, 2] != 0
@@ -98,6 +102,7 @@ class Dataset:
 
         """
         self.num_pass_reco = 0
+        self.num_pass_gen = 0
         self.weight = []
         self.pass_reco = []
         self.pass_gen = []
@@ -132,6 +137,20 @@ class Dataset:
                 ][pass_reco_ifile]
             )
             self.unweighted_num_pass_reco += np.sum(pass_reco_ifile)
+
+            # Sum of weighted events passing the gen cuts, used to normalize gen-only files
+            if self.gen_only:
+                pass_gen_ifile = (
+                    h5.File(os.path.join(self.base_path, f), "r")["gen_event_features"][
+                        self.split_start : split_stop, -1
+                    ]
+                    == 1
+                )
+                self.num_pass_gen += np.sum(
+                    h5.File(os.path.join(self.base_path, f), "r")[
+                        "reco_event_features"
+                    ][self.split_start : split_stop, -2][pass_gen_ifile]
+                )
 
             # Total (all-rank) number of events kept after the pass_reco/pass_fiducial filters
             keep_ifile = pass_reco_ifile if pass_reco else np.ones_like(pass_reco_ifile)
