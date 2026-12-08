@@ -31,6 +31,7 @@ colors = {
     "data": "black",
     "Rapgap reco": "#7570b3",
     "Rapgap gen": "darkorange",
+    "RAPGAP Binned QED": "darkorange",
 }
 
 
@@ -377,6 +378,20 @@ def PlotRoutine(
         FormatFig(
             xlabel=xlabel, ylabel=ylabel, ax0=ax0, show_phasespace=show_phasespace
         )
+
+    return fig, ax0
+
+
+def ScatterRoutine(feed_dict, xlabel="", ylabel=""):
+    # feed_dict: label -> (x, y), drawn as points
+    fig, gs = SetGrid(ratio=False)
+    ax0 = plt.subplot(gs[0])
+
+    for plot in feed_dict:
+        ax0.scatter(*feed_dict[plot], label=plot, color=colors[plot])
+
+    ax0.legend(loc="upper left", fontsize=18, ncol=1)
+    FormatFig(xlabel=xlabel, ylabel=ylabel, ax0=ax0)
 
     return fig, ax0
 
