@@ -496,7 +496,7 @@ if __name__ == "__main__":
         default="dataEp",
         help="Sample to process. Options are: dataEp, dataEm, RapgapEp, RapgapEm, DjangohEp, DjangohEm, "
         "the systematic variations of the MC samples with _sys0, _sys1, _sys5, _sys7 or _sys11 "
-        "(e.g. RapgapEp_sys0), RapgapEp_NoRad and DjangohEp_NoRad",
+        "(e.g. RapgapEp_sys0), RapgapEp_NoRad, DjangohEp_NoRad and RapgapEm_NoRad",
     )
     parser.add_argument(
         "--no-combine",
@@ -1014,6 +1014,25 @@ if __name__ == "__main__":
             name="DjNorad",
             data_output=flags.data_output,
             output_prefix="Djangoh_Eplus0607_NoRad",
+            combine=flags.combine,
+            keep_intermediate=flags.keep_intermediate,
+            num_processes=flags.num_processes,
+            gen_only=True,
+        )
+
+    elif flags.sample == "RapgapEm_NoRad":
+        log("Processing Rapgap")
+        file_list = find_files_with_string(
+            flags.data_input + "/out_em_norad",
+            "RaNorad_Eminus06*.root",
+            exclude=excluded,
+        )
+        process_files(
+            file_list,
+            flags.data_input + "/out_em_norad",
+            name="RaNorad",
+            data_output=flags.data_output,
+            output_prefix="Rapgap_Eminus06_NoRad",
             combine=flags.combine,
             keep_intermediate=flags.keep_intermediate,
             num_processes=flags.num_processes,
