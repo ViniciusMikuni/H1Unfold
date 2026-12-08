@@ -141,6 +141,7 @@ def get_dataloaders_batch(
                 batch_end=batch_end,
                 pass_fiducial=not flags.reco,
                 pass_reco=flags.reco or flags.require_reco,
+                gen_only="NoRad" in name,
             )
 
     return dataloaders
@@ -267,9 +268,11 @@ def main():
     flags = parse_arguments()
     opt = utils.LoadJson(flags.config)
 
-    # Eval split of this file from SPLITS in the config. Data is not split
+    # Eval split of this file from SPLITS in the config. Data and NoRad (not used in training) are not split
     # Rows [split_start, split_start + split_nevents) are processed, and the weights are normalized over them
-    if "Rapgap" in flags.file:
+    if "NoRad" in flags.file:
+        split_start, split_nevents = 0, -1
+    elif "Rapgap" in flags.file:
         split_start, split_nevents = opt["SPLITS"]["Rapgap"]["eval"]
     elif "Djangoh" in flags.file:
         split_start, split_nevents = opt["SPLITS"]["Djangoh"]["eval"]
@@ -306,7 +309,8 @@ def main():
 
         print(f"[rank {hvd.rank()}] processing batch {batch_idx} events [{batch_start}, {batch_end})", flush=True)
 
-        if "data" not in flags.file:
+        # NoRad has no unfolded weights, only mc_weights
+        if "data" not in flags.file and "NoRad" not in flags.file:
             weights_dict = load_weights_slice(flags, batch_start, batch_end)
         else:
             weights_dict = {}
