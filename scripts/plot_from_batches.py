@@ -153,6 +153,8 @@ def parse_arguments():
     parser.add_argument('--QEDcorrections', action='store_true', default=False,
                         help='Apply binned QED corrections (NoRad / nominal Rapgap at gen level) '
                              'to the unfolded data')
+    parser.add_argument('--plot_NoRad', action='store_true', default=False,
+                        help='Also plot the gen-level Rapgap histogram without QED radiation (not in reco mode)')
     flags = parser.parse_args()
 
     if flags.blind and flags.reco:
@@ -549,14 +551,19 @@ def plot_observable(flags, var, batch_files, version):
 
         total_unc = np.sqrt(total_unc)
 
-    # Binned QED corrections, applied to the unfolded data only:
-    # shape without QED radiation (NoRad) / shape of nominal Rapgap (with QED radiation), at gen level
-    if flags.QEDcorrections and not flags.reco and not flags.blind:
+    # Gen-level Rapgap without QED radiation (NoRad), for the QED corrections and/or plotting
+    apply_QED = flags.QEDcorrections and not flags.reco and not flags.blind
+    plot_NoRad = flags.plot_NoRad and not flags.reco
+    if apply_QED or plot_NoRad:
         if flags.verbose:
             print(f'Accumulating NoRad ({var}) ...')
         norad = accumulate_histograms(
             batch_files['NoRad'], var, binning, [('mc', None)], verbose=flags.verbose,
         )
+
+    # Binned QED corrections, applied to the unfolded data only:
+    # shape without QED radiation (NoRad) / shape of nominal Rapgap (with QED radiation), at gen level
+    if apply_QED:
         QED_corrections = np.ma.divide(
             to_density(norad['mc'], binning), to_density(rapgap_plot['mc'], binning)
         ).filled(1)
@@ -579,6 +586,9 @@ def plot_observable(flags, var, batch_files, version):
         'Rapgap':  rapgap_plot['mc'],
         'Djangoh': djangoh_plot['mc'],
     }
+    if plot_NoRad:
+        feed_dict['Rapgap_NoRad'] = bin_centers
+        weights_dict['Rapgap_NoRad'] = norad['mc']
 
     if flags.pythia is not None:
         pythia_result = load_pythia_histogram(flags.pythia, var, binning)
@@ -652,7 +662,7 @@ def main():
         use_sys=flags.sys,
         reco=flags.reco,
         data_suffix=flags.data_suffix,
-        QED_corrections=flags.QEDcorrections,
+        QED_corrections=flags.QEDcorrections or flags.plot_NoRad,
     )
 
     for label, files in batch_files.items():
