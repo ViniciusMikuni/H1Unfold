@@ -496,8 +496,6 @@ def plot_observable(flags, var, batch_files, version):
             if flags.reco and sys_label in ('Rapgap', 'Djangoh', 'data'):
                 continue
 
-            print(sys_label)
-
             if sys_label == 'Rapgap':
                 sys_hist = to_density(
                     rapgap_sys['mc'] if flags.reco else rapgap_sys['closure'],
@@ -518,14 +516,15 @@ def plot_observable(flags, var, batch_files, version):
 
             unc = (np.ma.divide(sys_hist, ref_hist).filled(1) - 1) ** 2
             total_unc += unc
-            print(f'{sys_label}: max uncertainty = {np.max(np.sqrt(unc)):.4f}')
+            print_label = 'non-closure' if sys_label == 'Rapgap' else sys_label
+            print(f'{var} {print_label}: max uncertainty = {np.max(np.sqrt(unc)):.4f}')
 
         # Statistical uncertainties
         if flags.reco:
             unc = 1.0 / (1e-9 + data_raw_counts)
             total_unc += unc
             data_stat_unc = np.sqrt(unc)
-            print(f'stat: max uncertainty = {np.max(data_stat_unc):.4f}')
+            print(f'{var} stat: max uncertainty = {np.max(data_stat_unc):.4f}')
         else:
             if flags.bootstrap and boot_raw is not None:
                 print('Running over bootstrap entries')
@@ -544,7 +543,7 @@ def plot_observable(flags, var, batch_files, version):
                     ).filled(0)
                     data_stat_unc = stat_unc
                     total_unc += stat_unc ** 2
-                    print(f'bootstrap: max uncertainty = {np.max(stat_unc):.4f}')
+                    print(f'{var} bootstrap: max uncertainty = {np.max(stat_unc):.4f}')
 
         total_unc = np.sqrt(total_unc)
 
