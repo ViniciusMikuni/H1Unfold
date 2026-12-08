@@ -63,7 +63,8 @@ def get_valid_mask(fh5, var, values):
 
 def get_batch_files(data_folder, period, niter, suffix,
                     use_sys, sys_list=None, nominal='Rapgap',
-                    reco=False, data_suffix=None, bootstrap=False):
+                    reco=False, data_suffix=None, bootstrap=False,
+                    QED_corrections=False):
     """
     Return a dict mapping dataset label -> sorted list of batch h5 file paths.
 
@@ -104,6 +105,9 @@ def get_batch_files(data_folder, period, niter, suffix,
     if use_sys:
         for sys in sys_list:
             batch_files[sys] = _glob(f'{nominal}_{period}_{sys}')
+    if QED_corrections:
+        # Gen-level MC without QED radiation, for the binned QED corrections
+        batch_files['NoRad'] = _glob(f'{nominal}_{period}_NoRad')
     return batch_files
 
 
@@ -146,6 +150,9 @@ def parse_arguments():
                         help='Path to Pythia ROOT file with tree "jets" for theory curve')
     parser.add_argument('--verbose', action='store_true', default=False,
                         help='Increase print level')
+    parser.add_argument('--QEDcorrections', action='store_true', default=False,
+                        help='Apply binned QED corrections (NoRad / nominal Rapgap at gen level) '
+                             'to the unfolded data')
     flags = parser.parse_args()
 
     if flags.blind and flags.reco:
@@ -424,7 +431,7 @@ def plot_observable(flags, var, batch_files, version):
     sys_raw = {}
     if flags.sys:
         for sys_label, sfiles in batch_files.items():
-            if sys_label in ('Rapgap', 'Djangoh', 'data'):
+            if sys_label in ('Rapgap', 'Djangoh', 'data', 'NoRad'):
                 continue
             if flags.verbose:
                 print(f'Accumulating {sys_label} ({var}) ...')
@@ -542,6 +549,25 @@ def plot_observable(flags, var, batch_files, version):
 
         total_unc = np.sqrt(total_unc)
 
+    # Binned QED corrections, applied to the unfolded data only:
+    # shape without QED radiation (NoRad) / shape of nominal Rapgap (with QED radiation), at gen level
+    if flags.QEDcorrections and not flags.reco and not flags.blind:
+        if flags.verbose:
+            print(f'Accumulating NoRad ({var}) ...')
+        norad = accumulate_histograms(
+            batch_files['NoRad'], var, binning, [('mc', None)], verbose=flags.verbose,
+        )
+        QED_corrections = np.ma.divide(
+            to_density(norad['mc'], binning), to_density(rapgap_plot['mc'], binning)
+        ).filled(1)
+        rapgap_plot['unfolded'] = rapgap_plot['unfolded'] * QED_corrections
+
+        fig, ax = utils.ScatterRoutine(
+            {'RAPGAP Binned QED': (bin_centers, QED_corrections)},
+            xlabel=info.name, ylabel='QED correction value',
+        )
+        os.makedirs(flags.plot_folder, exist_ok=True)
+        fig.savefig(os.path.join(flags.plot_folder, f'{version}_{flags.period}_{var}_QEDcorrections.pdf'))
 
     feed_dict = {
         data_name: bin_centers,
@@ -626,6 +652,7 @@ def main():
         use_sys=flags.sys,
         reco=flags.reco,
         data_suffix=flags.data_suffix,
+        QED_corrections=flags.QEDcorrections,
     )
 
     for label, files in batch_files.items():
