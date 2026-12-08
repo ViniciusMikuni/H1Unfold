@@ -61,28 +61,28 @@ def get_valid_mask(fh5, var, values):
 # Batch file discovery
 # ---------------------------------------------------------------------------
 
-def get_batch_files(data_folder, period, niter, suffix,
+def get_batch_files(data_folder, period, batch_tag, suffix,
                     use_sys, sys_list=None, nominal='Rapgap',
                     reco=False, data_suffix=None, bootstrap=False):
     """
     Return a dict mapping dataset label -> sorted list of batch h5 file paths.
 
-    File naming convention (example):
-      Rapgap_Eplus0607_unfolded_4_centauro_boot_batch0000.h5
-      Rapgap_Eplus0607_sys0_unfolded_4_centauro_boot_batch0000.h5
-      Djangoh_Eplus0607_unfolded_4_centauro_boot_batch0000.h5
-      data_Eplus0607_unfolded_4_reco_batch0000.h5  (reco mode, data only)
+    File naming convention (example, batch_tag = iter0to8_step1-2):
+      Rapgap_Eplus0607_unfolded_iter0to8_step1-2_boot_batch0000.h5
+      Rapgap_Eplus0607_sys0_unfolded_iter0to8_step1-2_batch0000.h5
+      Djangoh_Eplus0607_unfolded_iter0to8_step1-2_reco_batch0000.h5
+      data_Eplus0607_unfolded_reco_batch0000.h5  (reco mode, data only: no tag)
     """
     if sys_list is None:
         sys_list = ['sys0', 'sys1', 'sys5', 'sys7', 'sys11']
 
-    mc_suffix = suffix.replace('boot', 'reco_boot') if reco else suffix
+    reco_string = "_reco" if reco else ""
 
     def _glob(base_name, use_bootstrap=False):
         bootstrap_string = "_boot" if use_bootstrap else ""
         pattern = os.path.join(
             data_folder,
-            f'{base_name}_unfolded_niter_{niter}{bootstrap_string}_batch*.h5'
+            f'{base_name}_unfolded_{batch_tag}{reco_string}{bootstrap_string}_batch*.h5'
         )
         files = sorted(glob.glob(pattern))
         return files
@@ -97,7 +97,7 @@ def get_batch_files(data_folder, period, niter, suffix,
             data_suffix = suffix.replace('boot', 'reco')
         data_pattern = os.path.join(
             data_folder,
-            f'data_{period}_unfolded_{niter}_{data_suffix}_batch*.h5'
+            f'data_{period}_unfolded_{data_suffix}_batch*.h5'
         )
         batch_files['data'] = sorted(glob.glob(data_pattern))
 
@@ -135,7 +135,12 @@ def parse_arguments():
     parser.add_argument('--blind', action='store_true', default=False,
                         help='Show results based on closure instead of data')
     parser.add_argument('--niter', type=int, default=4,
-                        help='OmniFold iteration to load')
+                        help='OmniFold iteration to plot')
+    parser.add_argument('--step', type=int, choices=[1, 2], default=2,
+                        help='OmniFold step to plot. Step 1 only exists at iteration 0')
+    parser.add_argument('--batch_tag', default="iter0to8_step1-2",
+                        help='Iteration/step tag in the batch file names, as written by '
+                             'save_unfolded_weights.py (default: iter0to8_step1-2)')
     parser.add_argument('--bootstrap', action='store_true', default=False,
                         help='Compute stat uncertainty from bootstrap replicas in batch files')
     parser.add_argument('--nboot', type=int, default=50,
@@ -150,6 +155,10 @@ def parse_arguments():
 
     if flags.blind and flags.reco:
         raise ValueError('Unable to run blinded and reco modes at the same time')
+    if flags.step == 1 and flags.niter != 0:
+        parser.error('step 1 is only evaluated at iteration 0')
+    if flags.bootstrap and flags.step == 1:
+        parser.error('bootstrap models are only evaluated for step 2')
     return flags
 
 
@@ -188,9 +197,6 @@ def _accumulate_eec_file(fh5, binning, weight_keys, include_E_wgt):
     valid = eec_vals != -100      # (N, P)
 
     for lbl, wk in weight_keys:
-        # 'weights' is absent in bootstrap-mode batch files; fall back to 'weights_nominal'
-        if wk == 'weights' and wk not in fh5 and 'weights_nominal' in fh5:
-            wk = 'weights_nominal'
         if wk is not None and wk in fh5:
             event_w = mc_w * fh5[wk][:]
         else:
@@ -223,9 +229,6 @@ def _accumulate_jet_file(fh5, var, binning, weight_keys):
     flat_vals = values[valid]
 
     for lbl, wk in weight_keys:
-        # 'weights' is absent in bootstrap-mode batch files; fall back to 'weights_nominal'
-        if wk == 'weights' and wk not in fh5 and 'weights_nominal' in fh5:
-            wk = 'weights_nominal'
         if wk is not None and wk in fh5:
             event_w = mc_w * fh5[wk][:]
         else:
@@ -271,11 +274,12 @@ def accumulate_histograms(file_list, var, binning, weight_keys,
     return totals
 
 
-def accumulate_bootstrap_histograms(file_list, var, binning, nboot,
+def accumulate_bootstrap_histograms(file_list, var, binning, nboot, iter_step_string,
                                     eec_mode=False, include_E_wgt=False,
                                     verbose=False):
     """
-    Accumulate one histogram per bootstrap replica (weights1 .. weightsN)
+    Accumulate one histogram per bootstrap replica
+    (weights1{iter_step_string} .. weightsN{iter_step_string}, iter_step_string = _iter{i}_step2)
     across all batch files.
 
     Returns array of shape (nboot, n_bins) with raw counts.
@@ -289,9 +293,9 @@ def accumulate_bootstrap_histograms(file_list, var, binning, nboot,
             if verbose:
                 print(f'  [bootstrap] {os.path.basename(fpath)}  ({n_events} events)')
             weight_keys = [
-                (str(i), f'weights{i}')
+                (str(i), f'weights{i}{iter_step_string}')
                 for i in range(1, nboot)
-                if f'weights{i}' in fh5
+                if f'weights{i}{iter_step_string}' in fh5
             ]
             if eec_mode:
                 batch = _accumulate_eec_file(fh5, binning, weight_keys, include_E_wgt)
@@ -344,7 +348,9 @@ def plot_observable(flags, var, batch_files, version):
 
     eec_mode = flags.eec and var in ('eec', 'theta')
 
-    weight_name = 'closure_weights' if flags.blind else 'weights'
+    # Datasets of the chosen iteration/step end with e.g. _iter4_step2 in the batch files
+    iter_step_string = f'_iter{flags.niter}_step{flags.step}'
+    weight_name = f'closure_weights{iter_step_string}' if flags.blind else f'weights{iter_step_string}'
     if flags.blind:
         data_name = 'Rapgap_closure'
     elif flags.reco:
@@ -381,8 +387,8 @@ def plot_observable(flags, var, batch_files, version):
         print(f'Accumulating Rapgap ({var}) ...')
     rapgap_sys_keys = [
         ('mc',      None),
-        ('weights', 'weights'),
-        ('closure', 'closure_weights'),
+        ('weights', f'weights{iter_step_string}'),
+        ('closure', f'closure_weights{iter_step_string}'),
     ]
     rapgap_sys = accumulate_histograms(
         rapgap_files, var, binning, rapgap_sys_keys,
@@ -409,7 +415,7 @@ def plot_observable(flags, var, batch_files, version):
     if flags.verbose:
         print(f'Accumulating Djangoh ({var}) ...')
     djangoh_sys = accumulate_histograms(
-        djangoh_files, var, binning, [('mc', None), ('weights', 'weights')],
+        djangoh_files, var, binning, [('mc', None), ('weights', f'weights{iter_step_string}')],
         eec_mode=eec_mode, include_E_wgt=False, verbose=flags.verbose,
     )
     if eec_mode:
@@ -430,7 +436,7 @@ def plot_observable(flags, var, batch_files, version):
                 print(f'Accumulating {sys_label} ({var}) ...')
             # In reco mode use mc_weights only (unit unfolded weights),
             # matching plot_part_observable's `if flags.reco: sys_weights = np.ones_like(...)`
-            sys_weight_key = None if flags.reco else 'weights'
+            sys_weight_key = None if flags.reco else f'weights{iter_step_string}'
             res = accumulate_histograms(
                 sfiles, var, binning, [('weights', sys_weight_key)],
                 eec_mode=eec_mode, include_E_wgt=False, verbose=flags.verbose,
@@ -465,7 +471,7 @@ def plot_observable(flags, var, batch_files, version):
         if flags.verbose:
             print(f'Accumulating bootstrap ({var}) ...')
         boot_raw = accumulate_bootstrap_histograms(
-            rapgap_files, var, binning, flags.nboot,
+            rapgap_files, var, binning, flags.nboot, iter_step_string,
             eec_mode=eec_mode, include_E_wgt=False, verbose=flags.verbose,
         )
 
@@ -606,7 +612,7 @@ def plot_observable(flags, var, batch_files, version):
         plot_tag = 'reco'
     else:
         plot_tag = 'unfolded'
-    fig.savefig(os.path.join(flags.plot_folder, f'{version}_{flags.period}_{var}_{plot_tag}.pdf'))
+    fig.savefig(os.path.join(flags.plot_folder, f'{version}_{flags.period}_{var}_{plot_tag}{iter_step_string}.pdf'))
 
 
 # ---------------------------------------------------------------------------
@@ -620,11 +626,12 @@ def main():
     batch_files = get_batch_files(
         data_folder=flags.data_folder,
         period=flags.period,
-        niter=flags.niter,
+        batch_tag=flags.batch_tag,
         suffix=flags.suffix,
         use_sys=flags.sys,
         reco=flags.reco,
         data_suffix=flags.data_suffix,
+        bootstrap=flags.bootstrap,
     )
 
     for label, files in batch_files.items():
@@ -634,6 +641,27 @@ def main():
             print(f'{label}: {len(files)} file(s)')
             for f in files:
                 print(f'  {os.path.basename(f)}')
+
+    # The chosen iteration/step must be in the batch files, otherwise
+    # the MC-only distribution would be plotted as unfolded
+    if batch_files['Rapgap']:
+        iter_step_string = f'_iter{flags.niter}_step{flags.step}'
+        weight_key = f'closure_weights{iter_step_string}' if flags.blind else f'weights{iter_step_string}'
+        with h5.File(batch_files['Rapgap'][0], 'r') as fh5:
+            keys = list(fh5.keys())
+        if weight_key not in keys:
+            available = sorted(k for k in keys if 'weights_iter' in k)
+            raise KeyError(
+                f'{weight_key} not in {os.path.basename(batch_files["Rapgap"][0])}. '
+                f'Check --niter/--step/--batch_tag. Available: {available}'
+            )
+        # Bootstrap weights only exist at the iterations given to --boot_niter
+        if flags.bootstrap and f'weights1{iter_step_string}' not in keys:
+            boot_iters = sorted({k.split('_iter')[1] for k in keys if k.startswith('weights1_iter')})
+            raise KeyError(
+                f'No bootstrap weights for iteration {flags.niter} step {flags.step} in '
+                f'{os.path.basename(batch_files["Rapgap"][0])}. Bootstrap iterations available: {boot_iters}'
+            )
 
     version = opt['NAME']
 

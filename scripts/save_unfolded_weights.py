@@ -42,7 +42,19 @@ def parse_arguments():
         "--reco", action="store_true", default=False, help="Plot reco level results"
     )
     parser.add_argument(
-        "--niter", type=int, default=4, help="Omnifold iteration to load"
+        "--niter",
+        type=int,
+        nargs="+",
+        default=[4],
+        help="Omnifold iterations to load (as evaluated by evaluate.py)",
+    )
+    parser.add_argument(
+        "--step",
+        type=int,
+        nargs="+",
+        choices=[1, 2],
+        default=[2],
+        help="Omnifold steps to load. Step 1 only exists at iteration 0",
     )
     parser.add_argument(
         "--nmax",
@@ -66,6 +78,14 @@ def parse_arguments():
     )
     parser.add_argument(
         "--nboot", type=int, default=50, help="Number of bootstrap models to load"
+    )
+    parser.add_argument(
+        "--boot_niter",
+        type=int,
+        nargs="+",
+        default=None,
+        help="Omnifold iterations of the bootstrap weights to load (step 2 only, as evaluated by "
+        "evaluate.py --boot_niter). Required with --bootstrap",
     )
     parser.add_argument(
         "--verbose", action="store_true", default=False, help="Increase print level"
@@ -103,6 +123,10 @@ def parse_arguments():
         raise ValueError("--require_reco is for gen-level observables; do not combine with --reco")
     if flags.closure_only and flags.bootstrap:
         raise ValueError("--closure_only cannot be combined with --bootstrap")
+    if 1 in flags.step and 0 not in flags.niter:
+        parser.error("step 1 is only evaluated at iteration 0: add 0 to --niter")
+    if flags.bootstrap and flags.boot_niter is None:
+        parser.error("--bootstrap needs --boot_niter: the iterations of the bootstrap weights to load")
 
     return flags
 
@@ -153,8 +177,12 @@ def get_deltaphi(jet, elec):
 
 
 def load_weights_slice(flags, global_start, global_end):
-    """Load a slice of weights from the HDF5 file"""
+    """Load a slice of the weights of every requested iteration/step from the HDF5 file.
+    Returns a dict keyed by the batch file dataset names:
+    weights_iter{i}_step{s}, closure_weights_iter{i}_step{s}, weights{b}_iter{i}_step2"""
     weights = {}
+    # Step 1 is only evaluated at iteration 0 (same as evaluate.py)
+    evals = [(i, s) for i in flags.niter for s in flags.step if s == 2 or i == 0]
 
     if "data" not in flags.file:
         print(f"[rank {hvd.rank()}] load_weights_slice: opening weights file", flush=True)
@@ -175,24 +203,32 @@ def load_weights_slice(flags, global_start, global_end):
             else:
                 combined_mask = pass_reco
 
-            if "unfolded_weights" in fh5:
-                weights[flags.file] = fh5["unfolded_weights"][start:end][combined_mask]
-            elif not flags.closure_only:
-                raise KeyError(
-                    "File has no dataset 'unfolded_weights' "
-                    "(use --closure_only if only the closure model was evaluated)"
-                )
+            for niter, step in evals:
+                tag = f"_iter{niter}_step{step}"
 
+                key = f"unfolded_weights{tag}"
+                if key in fh5:
+                    weights[f"weights{tag}"] = fh5[key][start:end][combined_mask]
+                elif not flags.closure_only:
+                    raise KeyError(
+                        f"File has no dataset '{key}' "
+                        "(check --niter/--step, or use --closure_only if only the closure model was evaluated)"
+                    )
+
+                key = f"unfolded_weights_closure{tag}"
+                if key in fh5:
+                    weights[f"closure_weights{tag}"] = fh5[key][start:end][combined_mask]
+
+            # Bootstrap weights only exist at the --boot_niter iterations, step 2
             if flags.bootstrap and "Rapgap" in flags.file:
-                for i in range(1, flags.nboot + 1):
-                    key = f"unfolded_weights_boots{i}"
-                    if key in fh5:
-                        weights[str(i)] = fh5[key][start:end][combined_mask]
-                    else:
-                        print(f"[rank {hvd.rank()}] Warning: bootstrap key {key} not found, skipping")
-
-            if "unfolded_weights_closure" in fh5:
-                weights["closure"] = fh5["unfolded_weights_closure"][start:end][combined_mask]
+                for niter in flags.boot_niter:
+                    tag = f"_iter{niter}_step2"
+                    for i in range(1, flags.nboot):
+                        key = f"unfolded_weights_boots{i}{tag}"
+                        if key in fh5:
+                            weights[f"weights{i}{tag}"] = fh5[key][start:end][combined_mask]
+                        else:
+                            print(f"[rank {hvd.rank()}] Warning: bootstrap key {key} not found, skipping")
 
         print(f"[rank {hvd.rank()}] load_weights_slice: done", flush=True)
 
@@ -285,7 +321,9 @@ def main():
 
     print(f"[rank {hvd.rank()}] eval rows [{split_start}, {split_start + split_nevents}), num_batches={num_batches}, hvd.size()={hvd.size()}", flush=True)
 
-    replace_string = f"unfolded_niter_{flags.niter}"
+    replace_string = "unfolded"
+    if "data" not in flags.file:  # Data has no weights, so no iterations to tag
+        replace_string += f"_{utils.iter_step_tag(flags.niter, flags.step)}"
     if flags.reco:
         replace_string += "_reco"
     if flags.bootstrap and "Rapgap" in flags.file:
@@ -325,19 +363,10 @@ def main():
             if 'mc_weights' in results:
                 fh5.create_dataset("mc_weights", data=results['mc_weights'])
 
-            if "data" not in flags.file and 'weights' in results and len(results['weights']) > 0:
-                if flags.file in results['weights']:
-                    fh5.create_dataset("weights_nominal", data=results['weights'][flags.file])
-                if flags.bootstrap and "Rapgap" in flags.file:
-                    for i in range(1, flags.nboot):
-                        if str(i) in results['weights']:
-                            fh5.create_dataset(f"weights{i}", data=results['weights'][str(i)])
-                else:
-                    if flags.file in results['weights']:
-                        fh5.create_dataset("weights", data=results['weights'][flags.file])
-
-                if "closure" in results['weights']:
-                    fh5.create_dataset("closure_weights", data=results['weights']["closure"])
+            if "data" not in flags.file and 'weights' in results:
+                # weights_iter{i}_step{s}, closure_weights_iter{i}_step{s}, weights{b}_iter{i}_step2
+                for w_name, w in results['weights'].items():
+                    fh5.create_dataset(w_name, data=w)
 
             fh5.create_dataset("jet_pt", data=results['jet_pt'])
             fh5.create_dataset("jet_breit_pt", data=results['jet_breit_pt'])
