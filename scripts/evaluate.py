@@ -1,5 +1,8 @@
 import argparse
+import gc
 import os
+import numpy as np
+import tensorflow as tf
 from dataloader import Dataset
 import utils
 from omnifold import Multifold
@@ -63,7 +66,16 @@ def parse_arguments():
     )
 
     parser.add_argument(
-        "--nmax", type=int, default=-1, help="Maximum number of events to load"
+        "--nmax",
+        type=int,
+        default=-1,
+        help="Number of rows (from row 0) to evaluate, -1 for the whole file",
+    )
+    parser.add_argument(
+        "--chunk_size",
+        type=int,
+        default=500_000,
+        help="Rows each rank loads at a time. Peak memory is about 50 GB per million rows per rank",
     )
 
     parser.add_argument(
@@ -74,6 +86,14 @@ def parse_arguments():
     )
     parser.add_argument(
         "--nboot", type=int, default=100, help="Number of bootstrap models to load"
+    )
+    parser.add_argument(
+        "--boot_niter",
+        type=int,
+        nargs="+",
+        default=None,
+        help="Omnifold iterations at which the bootstrap models are evaluated (step 2 only). "
+        "Required with --bootstrap",
     )
     parser.add_argument(
         "--closure_only",
@@ -92,27 +112,30 @@ def parse_arguments():
             parser.error("--closure_only only applies to the nominal Rapgap file")
     if 1 in flags.step and 0 not in flags.niter:
         parser.error("step 1 is only evaluated at iteration 0: add 0 to --niter")
+    if flags.bootstrap and flags.boot_niter is None:
+        parser.error(
+            "--bootstrap needs --boot_niter: the iterations to evaluate the bootstrap models at"
+        )
 
     return flags
 
 
-def get_dataloaders(flags, file_names):
-    # Load the data from the simulations
-    dataloaders = {}
-
-    for name in file_names:
-        dataloaders[name] = Dataset(
-            [name],
+def get_dataloaders(flags, file_name, nevents, batch_start, batch_end):
+    """Load rows [batch_start, batch_end) of the file, all on this rank"""
+    return {
+        file_name: Dataset(
+            [file_name],
             flags.data_folder,
             is_mc=True,
-            rank=hvd.rank(),
-            size=hvd.size(),
-            nmax=None if flags.nmax < 0 else flags.nmax,
+            rank=0,
+            size=1,
+            nmax=nevents,
+            batch_start=batch_start,
+            batch_end=batch_end,
             pass_fiducial=False,
             pass_reco=False,
         )
-
-    return dataloaders
+    }
 
 
 def main():
@@ -120,84 +143,107 @@ def main():
     flags = parse_arguments()
     opt = utils.LoadJson(flags.config)
 
-    mc_files = [utils.get_sample_name(flags.file, flags.dataset)]
-
-    if flags.verbose and hvd.rank() == 0:
-        print(f"Will load the following files : {mc_files[0]}")
-
-    dataloaders = get_dataloaders(flags, mc_files)
-
+    mc_file = utils.get_sample_name(flags.file, flags.dataset)
     assert "data" not in flags.file, "ERROR: Data does not need to be evaluated!"
+
+    # Rows [0, nevents) are evaluated
+    nevents = flags.nmax
+    if nevents < 0:
+        with h5.File(os.path.join(flags.data_folder, mc_file), "r") as fh5:
+            nevents = fh5["reco_event_features"].shape[0]
 
     # Step 1 is only evaluated at iteration 0
     evals = [(i, s) for i in flags.niter for s in flags.step if s == 2 or i == 0]
     if 1 in flags.step and hvd.rank() == 0:
         print("Step 1 is only evaluated at iteration 0")
 
-    weights = {}
-    for dataset in dataloaders:
-        if flags.verbose and hvd.rank() == 0:
-            print(f"Evaluating weights for dataset {dataset}")
-
-        # One model per version, reused for every checkpoint
-        version = utils.get_version(dataset, flags, opt)
+    # Every weight to evaluate: (dataset name, model, version, niter, step, bootstrap number)
+    # One model per version, reused for every checkpoint and chunk
+    jobs = []
+    if not flags.closure_only:
+        version = utils.get_version(mc_file, flags, opt)
         mfold = Multifold(version=version, verbose=hvd.rank() == 0)
         mfold.PrepareModel()
-
+        for niter, step in evals:
+            jobs.append(
+                (
+                    f"unfolded_weights_iter{niter}_step{step}",
+                    mfold,
+                    version,
+                    niter,
+                    step,
+                    0,
+                )
+            )
         if flags.bootstrap:
-            for niter in flags.niter:
+            for niter in flags.boot_niter:
                 for i in range(1, flags.nboot):
-                    if hvd.rank() == 0:
-                        print(f"Evaluating boot {i}, iteration {niter}")
-                    weights[f"unfolded_weights_boots{i}_iter{niter}_step2"] = (
-                        utils.evaluate_model(
-                            flags,
-                            opt,
-                            dataset,
-                            dataloaders,
-                            niter=niter,
-                            step=2,
-                            version=version,
-                            bootstrap=True,
-                            nboot=i,
-                            mfold=mfold,
+                    jobs.append(
+                        (
+                            f"unfolded_weights_boots{i}_iter{niter}_step2",
+                            mfold,
+                            version,
+                            niter,
+                            2,
+                            i,
                         )
                     )
+    if "Rapgap" in flags.file and "sys" not in flags.file:
+        # Same name train.py/omnifold.py give the closure model
+        closure_version = f"{opt['NAME']}_{flags.dataset}_closure"
+        if flags.load_pretrain:
+            closure_version += "_pretrained"
+        mfold_closure = Multifold(version=closure_version, verbose=hvd.rank() == 0)
+        mfold_closure.PrepareModel()
+        for niter, step in evals:
+            jobs.append(
+                (
+                    f"unfolded_weights_closure_iter{niter}_step{step}",
+                    mfold_closure,
+                    closure_version,
+                    niter,
+                    step,
+                    0,
+                )
+            )
 
-        if not flags.closure_only:
-            for niter, step in evals:
-                weights[f"unfolded_weights_iter{niter}_step{step}"] = (
-                    utils.evaluate_model(
-                        flags,
-                        opt,
-                        dataset,
-                        dataloaders,
-                        niter=niter,
-                        step=step,
-                        version=version,
-                        mfold=mfold,
-                    )
+    # Each rank evaluates its own block of consecutive rows, chunk_size rows at a time,
+    # so the memory used does not grow with the number of events
+    per_rank = (nevents + hvd.size() - 1) // hvd.size()
+    rank_start = min(hvd.rank() * per_rank, nevents)
+    rank_end = min(rank_start + per_rank, nevents)
+    local_weights = {job[0]: [] for job in jobs}
+    for chunk_start in range(rank_start, rank_end, flags.chunk_size):
+        chunk_end = min(chunk_start + flags.chunk_size, rank_end)
+        print(
+            f"[rank {hvd.rank()}] evaluating rows [{chunk_start}, {chunk_end}) of [{rank_start}, {rank_end})",
+            flush=True,
+        )
+        dataloaders = get_dataloaders(flags, mc_file, nevents, chunk_start, chunk_end)
+        for w_name, model, version, niter, step, nboot in jobs:
+            local_weights[w_name].append(
+                utils.evaluate_model(
+                    flags,
+                    opt,
+                    mc_file,
+                    dataloaders,
+                    niter=niter,
+                    step=step,
+                    version=version,
+                    bootstrap=nboot > 0,
+                    nboot=nboot,
+                    mfold=model,
+                    gather=False,
                 )
-        if "Rapgap" in flags.file and "sys" not in flags.file:
-            # Same name train.py/omnifold.py give the closure model
-            closure_version = f"{opt['NAME']}_{flags.dataset}_closure"
-            if flags.load_pretrain:
-                closure_version += "_pretrained"
-            mfold_closure = Multifold(version=closure_version, verbose=hvd.rank() == 0)
-            mfold_closure.PrepareModel()
-            for niter, step in evals:
-                weights[f"unfolded_weights_closure_iter{niter}_step{step}"] = (
-                    utils.evaluate_model(
-                        flags,
-                        opt,
-                        dataset,
-                        dataloaders,
-                        niter=niter,
-                        step=step,
-                        version=closure_version,
-                        mfold=mfold_closure,
-                    )
-                )
+            )
+        del dataloaders
+        gc.collect()
+
+    # The rank blocks are in row order, so gathering them gives the weights of rows [0, nevents)
+    weights = {}
+    for w_name, chunks in local_weights.items():
+        local = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
+        weights[w_name] = hvd.allgather(tf.constant(local)).numpy()
 
     if hvd.rank() == 0:
         print("Done with network evaluation, saving new files...")

@@ -656,6 +656,13 @@ def main():
                 f'{weight_key} not in {os.path.basename(batch_files["Rapgap"][0])}. '
                 f'Check --niter/--step/--batch_tag. Available: {available}'
             )
+        # Bootstrap weights only exist at the iterations given to --boot_niter
+        if flags.bootstrap and f'weights1{iter_step_string}' not in keys:
+            boot_iters = sorted({k.split('_iter')[1] for k in keys if k.startswith('weights1_iter')})
+            raise KeyError(
+                f'No bootstrap weights for iteration {flags.niter} step {flags.step} in '
+                f'{os.path.basename(batch_files["Rapgap"][0])}. Bootstrap iterations available: {boot_iters}'
+            )
 
     version = opt['NAME']
 

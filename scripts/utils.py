@@ -957,10 +957,12 @@ def evaluate_model(
     bootstrap=False,
     nboot=0,
     mfold=None,
+    gather=True,
 ):
     """Evaluate the OmniFold model of iteration niter (default flags.niter) and step (1 or 2).
     Step 1 gives the reco-level ratio, set to 1 for events failing reco.
-    Pass a Multifold built with PrepareModel() as mfold to reuse it between checkpoints"""
+    Pass a Multifold built with PrepareModel() as mfold to reuse it between checkpoints.
+    With gather=False, only this rank's weights are returned (no collective call)"""
     if niter is None:
         niter = flags.niter
     if version is None:
@@ -997,4 +999,6 @@ def evaluate_model(
         unfolded_weights = mfold.reweight(
             dataloaders[dataset].gen, mfold.model2_ema, batch_size=1000
         )
+    if not gather:
+        return unfolded_weights
     return hvd.allgather(tf.constant(unfolded_weights)).numpy()

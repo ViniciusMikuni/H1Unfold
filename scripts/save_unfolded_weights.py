@@ -80,6 +80,14 @@ def parse_arguments():
         "--nboot", type=int, default=50, help="Number of bootstrap models to load"
     )
     parser.add_argument(
+        "--boot_niter",
+        type=int,
+        nargs="+",
+        default=None,
+        help="Omnifold iterations of the bootstrap weights to load (step 2 only, as evaluated by "
+        "evaluate.py --boot_niter). Required with --bootstrap",
+    )
+    parser.add_argument(
         "--verbose", action="store_true", default=False, help="Increase print level"
     )
     parser.add_argument("--eec", action="store_true", default=False, help="Get EEC")
@@ -117,6 +125,8 @@ def parse_arguments():
         raise ValueError("--closure_only cannot be combined with --bootstrap")
     if 1 in flags.step and 0 not in flags.niter:
         parser.error("step 1 is only evaluated at iteration 0: add 0 to --niter")
+    if flags.bootstrap and flags.boot_niter is None:
+        parser.error("--bootstrap needs --boot_niter: the iterations of the bootstrap weights to load")
 
     return flags
 
@@ -209,7 +219,10 @@ def load_weights_slice(flags, global_start, global_end):
                 if key in fh5:
                     weights[f"closure_weights{tag}"] = fh5[key][start:end][combined_mask]
 
-                if flags.bootstrap and "Rapgap" in flags.file and step == 2:
+            # Bootstrap weights only exist at the --boot_niter iterations, step 2
+            if flags.bootstrap and "Rapgap" in flags.file:
+                for niter in flags.boot_niter:
+                    tag = f"_iter{niter}_step2"
                     for i in range(1, flags.nboot):
                         key = f"unfolded_weights_boots{i}{tag}"
                         if key in fh5:
