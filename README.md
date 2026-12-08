@@ -83,52 +83,60 @@ python train.py [--closure] [--nstrap N] [--dataset ep/em]
 
 ### Evaluating the unfolding results
 
-After the unfolding is done, you can run the evaluation code to load the trained network, determine the unfolded weights, and then save the results to a new file containing the same information as the original file on top of the new weights
+`evaluate.py` loads the trained models and computes the unfolded weights for every event of an MC file. One run can evaluate several iterations and steps, and all the weights go into one output file, which is a copy of `<sample>_prep.h5` with the weights added, named `<sample>_unfolded_<tag>.h5`. The tag lists the evaluated iterations and steps, e.g. `iter0to8_step1-2`, or `iter0-4-7_step2` when the iterations are not consecutive.
 
+For the full files, use 16 GPUs:
 ```bash
-python evaluate.py [--dataset ep/em] [--niter I] [--load_pretrain] [--file Rapgap] [--bootstrap]
+salloc -C gpu -q interactive -t 240 -n 16 --ntasks-per-node=4 --gpus-per-task=1 -A m3246 --gpu-bind=none --image vmikuni/tensorflow:ngc-23.12-tf2-v1 --module=gpu,nccl-2.18
+srun --mpi=pmi2 shifter python evaluate.py \
+    --load_pretrain \
+    --file Rapgap \
+    --niter 0 1 2 3 4 5 6 7 8 \
+    --step 1 2 \
+    --data_folder /path/to/h5 \
+    --weights /path/to/weights
 ```
+
+The output file contains these weight datasets:
+
+| Dataset | Content |
+|---|---|
+| `unfolded_weights_iter{i}_step{s}` | Nominal unfolding |
+| `unfolded_weights_closure_iter{i}_step{s}` | Closure model (nominal Rapgap file only) |
+| `unfolded_weights_boots{b}_iter{i}_step2` | Bootstrap replica `b` (with `--bootstrap`) |
+
+- Step 1 (the reco-level reweighting) is only evaluated at iteration 0, with weight 1 for events that fail reco, so `--step 1` requires 0 in `--niter`.
+- Each rank evaluates its events in chunks of `--chunk_size` so the full file fits in memory. A full Rapgap file with all of its iterations (35M events, iterations 0-8, steps 1 and 2) takes 1-2 hours on 16 GPUs.
+
 ### Saving unfolded weights to batch files
 
-`save_unfolded_weights.py` reads a pre-evaluated weights file (produced by `evaluate.py`), clusters jets, computes observables, and writes the results to per-batch HDF5 files. Each MPI rank processes one independent batch of events in parallel, so the script scales to large datasets without loading everything into memory at once.
+`save_unfolded_weights.py` reads an `evaluate.py` output file, clusters jets, computes the observables, and writes the results to per-batch HDF5 files. Only the `eval` split of the MC files is processed.
 
-Each output file is named:
+Every requested iteration and step is stored in each batch file, so the jets are clustered only once. The output files are named
 ```
-<base>_unfolded_<niter>[_reco][_boot]_batch<NNNN>.h5
+<base>_unfolded_<tag>[_reco][_boot]_batch<NNNN>.h5
 ```
-and contains datasets: `jet_pt`, `jet_breit_pt`, `deltaphi`, `jet_tau10`, `zjet`, `zjet_breit`, plus `weights_nominal`, `weights<i>` (bootstrap), `mc_weights`, and `closure_weights` for MC files.
+where `<tag>` comes from `--niter` and `--step` in the same way as for `evaluate.py`, e.g. `iter4to8_step2`. Data batch files have no tag: `data_<period>_unfolded[_reco]_batch<NNNN>.h5`.
 
-Start by initiating an interactive SLURM session:
+Each batch file contains:
+- the observables `jet_pt`, `jet_breit_pt`, `deltaphi`, `jet_tau10`, `zjet`, `zjet_breit`, plus `zjet_centauro`, `jet_centauro_pt`, `jet_centauro_E` and `Delta_zjet` with `--centauro`
+- `mc_weights` (MC only)
+- for each requested iteration `i` and step `s`: `weights_iter{i}_step{s}`, and `closure_weights_iter{i}_step{s}` for the nominal Rapgap file
+- `weights{b}_iter{i}_step2` for bootstrap replica `b` at the `--boot_niter` iterations (with `--bootstrap`)
+
+The script only needs CPUs. One CPU node with 32 ranks and batches of 210k events takes about 10-15 minutes per MC sample:
 ```bash
-salloc -C cpu -q interactive -t 240 -N 4 -A m3246 --image=vmikuni/tensorflow:ngc-23.12-tf2-v1 --cpus-per-task=64 --ntasks=16
-```
-Then,
-```bash
-srun --mpi=pmi2 shifter python save_unfolded_weights.py \
-    --niter 4 \
-    --load_pretrain \
-    --file Rapgap_Eplus0607_prep.h5 \
-    --nmax 18000000 \
-    --batch_size 30000 \
+salloc -C cpu -q interactive -t 240 -N 1 -A m3246 --image vmikuni/tensorflow:ngc-23.12-tf2-v1
+srun -n 32 --mpi=pmi2 shifter --module=none python save_unfolded_weights.py \
+    --file Rapgap_Eplus0607_unfolded_iter0to8_step1-2.h5 \
     --data_folder /path/to/h5 \
-    --pre_weights_file Rapgap_Eplus0607_unfolded_niter_4.h5 \
-    --bootstrap \
-    --nboot 50
+    --output_folder /path/to/batches \
+    --niter 4 5 6 7 8 \
+    --step 2 \
+    --batch_size 210000 \
+    --centauro
 ```
-Key arguments:
-
-| Argument | Default | Description |
-|---|---|---|
-| `--data_folder` | `/pscratch/sd/v/vmikuni/H1v2/h5` | Folder containing input and output h5 files |
-| `--weights` | `../weights` | Folder with trained model weights |
-| `--file` | `Rapgap_Eplus0607_prep.h5` | Input MC (or data) file |
-| `--pre_weights_file` | `None` | HDF5 file with pre-evaluated unfolded weights from `evaluate.py` |
-| `--niter` | `4` | OmniFold iteration to load |
-| `--nmax` | `-1` | Maximum number of events from the eval split (-1 for the full split) |
-| `--batch_size` | `30000` | Events per rank/batch |
-| `--bootstrap` | `False` | Save per-replica bootstrap weights |
-| `--nboot` | `50` | Number of bootstrap replicas |
-| `--reco` | `False` | Process reco-level events instead of gen-level |
+For data, pass the prep file and `--reco`: `--file data_Eplus0607_prep.h5 --reco`.
 
 ## Including Centauro in analysis
 To include Centauro in the jet clustering and plotting, you need to install a separate fastjet installation that has fjcontrib. `install_fastjet_contrib.sh` does this automatically. This should be run from outside the shifter container.
@@ -139,52 +147,16 @@ Once installed, `save_unfolded_weights.py` can calculate the Centauro observable
 
 `plot_from_batches.py` is a memory-efficient alternative to `plot.py`. Instead of loading all events at once, it iterates over the batch HDF5 files produced by `save_unfolded_weights.py` and accumulates weighted histograms for each observable. Centauro observables are plotted if they're contained in the .h5 files.
 
-Systematics, closure, and bootstrap statistical uncertainties are computed in the same way as the standard plotting code.
+Each run plots one iteration and step, chosen with `--niter` and `--step` from batch files whose tag is given with `--batch_tag`. The script runs as a single process and only reads the batch files one at a time, so it can run on a login node:
 
 ```bash
-python plot_from_batches.py \
-    --data_folder /path/to/h5 \
-    --period Eplus0607 \
-    --suffix boot \
+shifter --image=vmikuni/tensorflow:ngc-23.12-tf2-v1 --module=none python plot_from_batches.py \
+    --data_folder /path/to/batches \
+    --plot_folder /path/to/plots \
+    --batch_tag iter4to8_step2 \
     --niter 4 \
-    --bootstrap \
-    --nboot 50 \
-    [--sys] [--reco] [--blind]
+    --step 2 \
+    [--sys] [--blind] [--reco] [--bootstrap --nboot 50]
 ```
 
-Key arguments:
-
-| Argument | Default | Description |
-|---|---|---|
-| `--data_folder` | `/pscratch/sd/v/vmikuni/H1v2/h5` | Folder containing the batch h5 files |
-| `--plot_folder` | `../plots` | Output directory for plots |
-| `--period` | `Eplus0607` | Data-taking period string used in file names |
-| `--suffix` | `boot` | Middle suffix in batch file names (e.g. `boot`) |
-| `--niter` | `4` | OmniFold iteration to load |
-| `--bootstrap` | `False` | Compute stat uncertainty from bootstrap replicas |
-| `--nboot` | `50` | Number of bootstrap replicas |
-| `--sys` | `False` | Load and propagate systematic variations |
-| `--reco` | `False` | Plot reco-level results |
-| `--blind` | `False` | Show closure results instead of data |
-
-Plots are saved as PDFs named `<version>_<period>_<var>_<tag>.pdf` where `tag` is `unfolded`, `reco`, or `closure`.
-
-<!-- ## Plotting
-
-Plotting can be performed using either multiple GPUs or in a single GPU. The script to run is:
-
-```bash
-module load tensorflow
-python plot.py --niter 4 [--closure] [--load_pretrain] [--reco]
-```
-
-The ```--reco``` flag is used to load reco level events to verify the reweighting of step 1. The ```--closure``` flag is used to load the training using the closure test. The ```--load_pretrain``` flag uses the training that starts from a pre-trained model
-
-To plot using multiple GPUs run:
-
-```bash
-salloc -C gpu -q interactive  -t 40 -n 16 --ntasks-per-node=4 --gpus-per-task=1  -A m3246  --gpu-bind None
-module load tensorflow
-[pip install --user fastjet==3.4.3.1] #Do it only once
-srun  python plot.py --niter 5 --closure --load_pretrain --data_folder /global/cfs/cdirs/m3246/H1/h5/ --weights /global/cfs/cdirs/m3246/H1/weights/
-``` -->
+Plots are saved as PDFs named `<version>_<period>_<var>_<tag>_iter<N>_step<S>.pdf` where `tag` is `unfolded`, `reco`, or `closure`.
