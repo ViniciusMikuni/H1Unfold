@@ -102,7 +102,9 @@ if __name__ == "__main__":
     # SPLITS in the config gives [first row, number of events] of each sample for each stage
     # (pretrain, train, eval). A number of events of -1 means up to the end of the file
     stage = "pretrain" if flags.pretrain else "train"
-    mc_split_start, mc_nmax = opt["SPLITS"]["Rapgap"][stage]
+    # MC rows: Rapgap (and its systematic variations), or Djangoh for the model systematic
+    mc_sample = "Djangoh" if "Djangoh" in mc_names[0] else "Rapgap"
+    mc_split_start, mc_nmax = opt["SPLITS"][mc_sample][stage]
     data_split_start, data_nmax = 0, None  # real data is not split
 
     if flags.closure or flags.pretrain:
