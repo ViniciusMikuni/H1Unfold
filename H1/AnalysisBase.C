@@ -84,12 +84,34 @@ AnalysisBase::~AnalysisBase() {
 //!          eElecTh        9   (shift 0.0005) "electron theta"  arXiv:0904.3513: 0.2mrad, 0.09 [2000], 0.5mrad [low-Q2 FL]
 //!
 //! //fSystematics["ElEnUnc"] = make_pair(H1CalcSystematic::eElecEnUnc,0.005);
+//! Use the above comments if using the 4.0.25 of the H1 software
+//! For H1 4.1.1, which is what we're using in 2026 for the OmniFold analysis, the systematic shifts are defined as follows:
+//!
+//!  Useful: name        enum  (default shift from H1CalcSystematic::SetDefaultShifts)
+//!          eHadEn         0   (shift 0.01)      "JES"   energy of HFS particles inside high-pT jets
+//!          eHadEnRCES     1   (shift 0.01)      "RCES"  energy of HFS particles outside high-pT jets
+//!          eHadEnCor      2   (shift 0.02)      correlated hadronic energy scale (not used)
+//!          eHadTh         4   (shift 0.02 rad)  theta of all HFS particles
+//!          eHadPh         5   (shift 0.02 rad)  phi of all HFS particles
+//!          eElecEn        7   (shift 0.7-5%, by LAr z-impact)  electron cluster energy
+//!          eElecTh       10   (shift 1-3 mrad, by theta)       electron cluster theta
+//!          eElecPh       11   (shift 0.001 rad) electron cluster phi.
+//!          eElecTrEn     12   (shift 0.03)      electron track energy
+//!          eElecTrTh     13   (shift 0.003 rad) electron track theta
+//!          eElecTrPh     14   (shift 0.001 rad) electron track phi
+//!
+//!  ShiftUp() only shifts what H1Calculator computes (electron, kinematics, derived quantities like y and Q2).
+//!  The HFS particles (and the jets made from them) come from H1BoostedJets, which has its own
+//!  shifts, so the hadronic systematics must also be passed to H1BoostedJets below.
+//!  See https://gitlab.desy.de/h1/h1oo/-/blob/master/H1Calculator/H1CalcSystematic.h for the 4.1.1 ordering.
+
 void AnalysisBase::SetSysShift(int sys) {
    
   if ( fSys != -9999 ) {
     gH1Calc->Systematic()->ShiftUp(fSys);
     if ( fSys == H1CalcSystematic::eHadEn )    H1BoostedJets::Instance()->SysShiftJetEnergy(0.01);
-    if ( fSys == H1CalcSystematic::eHadEnCor ) H1BoostedJets::Instance()->SysShiftHFSEnergy(0.01);
+    if ( fSys == H1CalcSystematic::eHadEnRCES ) H1BoostedJets::Instance()->SysShiftHFSEnergy(0.01); // particles outside high-pT jets
+    if ( fSys == H1CalcSystematic::eHadPh )     H1BoostedJets::Instance()->SysShiftHFSPhi(0.02);    // all HFS particles
   }
   // fThisSys = it->second.first;
   // gH1Calc->Systematic()->ShiftUp(it->second.first);
