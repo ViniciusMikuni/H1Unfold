@@ -91,7 +91,7 @@ AnalysisBase::~AnalysisBase() {
 //!          eHadEn         0   (shift 0.01)      "JES"   energy of HFS particles inside high-pT jets
 //!          eHadEnRCES     1   (shift 0.01)      "RCES"  energy of HFS particles outside high-pT jets
 //!          eHadEnCor      2   (shift 0.02)      correlated hadronic energy scale (not used)
-//!          eHadTh         4   (shift 0.02 rad)  theta of all HFS particles
+//!          eHadTh         4   (shift 0.02 rad)  theta of all HFS particles (not used and not set up. Add to SetSysShift if you want to use it)
 //!          eHadPh         5   (shift 0.02 rad)  phi of all HFS particles
 //!          eElecEn        7   (shift 0.7-5%, by LAr z-impact)  electron cluster energy
 //!          eElecTh       10   (shift 1-3 mrad, by theta)       electron cluster theta
