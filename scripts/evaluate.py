@@ -145,6 +145,7 @@ def main():
 
     mc_file = utils.get_sample_name(flags.file, flags.dataset)
     assert "data" not in flags.file, "ERROR: Data does not need to be evaluated!"
+    assert "NoRad" not in flags.file, "ERROR: NoRad does not need to be evaluated!"
 
     # Rows [0, nevents) are evaluated
     nevents = flags.nmax
