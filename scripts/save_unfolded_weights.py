@@ -324,17 +324,29 @@ def main():
 
     print(f"[rank {hvd.rank()}] eval rows [{split_start}, {split_start + split_nevents}), num_batches={num_batches}, hvd.size()={hvd.size()}", flush=True)
 
-    replace_string = "unfolded"
-    if "data" not in flags.file:  # Data has no weights, so no iterations to tag
-        replace_string += f"_{utils.iter_step_tag(flags.niter, flags.step)}"
-    if flags.reco:
-        replace_string += "_reco"
-    if flags.bootstrap and "Rapgap" in flags.file:
-        replace_string += "_boot"
+    # Data and NoRad don't go through evaluate.py: they have no unfolded weights,
+    # so their batch file names have no "_unfolded_<tag>"
+    has_unfolded_weights = "data" not in flags.file and "NoRad" not in flags.file
 
-    stem = os.path.splitext(flags.file)[0]
-    base_name = stem.split("_unfolded")[0].removesuffix("_prep") + "_"
-    
+    # Sample name from the input file name. The input is either
+    #   an evaluate.py output:     Rapgap_Eplus0607_unfolded_iter0to8_step1-2.h5 -> Rapgap_Eplus0607
+    #   or a prepare_data.py file: Rapgap_Eplus0607_NoRad_prep.h5 -> Rapgap_Eplus0607_NoRad
+    file_name = os.path.splitext(flags.file)[0]   # drop .h5
+    sample_name = file_name.split("_unfolded")[0]  # drop _unfolded_<tag> (evaluate.py output)
+    sample_name = sample_name.removesuffix("_prep")  # drop _prep (prepare_data.py file)
+
+    # Batch file names: <sample>[_unfolded_<tag>][_reco][_boot]_batch<NNNN>.h5
+    # The tag lists the iterations/steps saved in this run (--niter/--step),
+    # e.g. Rapgap_Eplus0607_unfolded_iter4to8_step2_batch0000.h5, data_Eplus0607_reco_batch0000.h5
+    name_parts = [sample_name]
+    if has_unfolded_weights:
+        name_parts.append(f"unfolded_{utils.iter_step_tag(flags.niter, flags.step)}")
+    if flags.reco:
+        name_parts.append("reco")
+    if flags.bootstrap and "Rapgap" in flags.file and has_unfolded_weights:
+        name_parts.append("boot")
+    batch_file_prefix = "_".join(name_parts)
+
     os.makedirs(flags.output_folder, exist_ok=True)
 
     if flags.centauro:
@@ -347,8 +359,7 @@ def main():
 
         print(f"[rank {hvd.rank()}] processing batch {batch_idx} events [{batch_start}, {batch_end})", flush=True)
 
-        # NoRad has no unfolded weights, only mc_weights
-        if "data" not in flags.file and "NoRad" not in flags.file:
+        if has_unfolded_weights:
             weights_dict = load_weights_slice(flags, batch_start, batch_end)
         else:
             weights_dict = {}
@@ -357,7 +368,7 @@ def main():
             flags, batch_start, batch_end, weights_dict, opt, split_start, split_nevents
         )
 
-        output_file_name = f"{base_name}{replace_string}_batch{batch_idx:04d}.h5"
+        output_file_name = f"{batch_file_prefix}_batch{batch_idx:04d}.h5"
         output_path = os.path.join(flags.output_folder, output_file_name)
 
         if os.path.exists(output_path):

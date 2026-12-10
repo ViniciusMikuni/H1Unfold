@@ -116,7 +116,7 @@ Every requested iteration and step is stored in each batch file, so the jets are
 ```
 <base>_unfolded_<tag>[_reco][_boot]_batch<NNNN>.h5
 ```
-where `<tag>` comes from `--niter` and `--step` in the same way as for `evaluate.py`, e.g. `iter4to8_step2`. Data batch files have no tag: `data_<period>_unfolded[_reco]_batch<NNNN>.h5`.
+where `<tag>` comes from `--niter` and `--step` in the same way as for `evaluate.py`, e.g. `iter4to8_step2`. Data and NoRad files don't go through `evaluate.py`, so their batch files have no `_unfolded_<tag>`. Instead they look like `data_<period>[_reco]_batch<NNNN>.h5` and `Rapgap_<period>_NoRad[_reco]_batch<NNNN>.h5`.
 
 Each batch file contains:
 - the observables `jet_pt`, `jet_breit_pt`, `deltaphi`, `jet_tau10`, `zjet`, `zjet_breit`, plus `zjet_centauro`, `jet_centauro_pt`, `jet_centauro_E` and `Delta_zjet` with `--centauro`

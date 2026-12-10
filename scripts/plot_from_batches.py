@@ -72,18 +72,21 @@ def get_batch_files(data_folder, period, batch_tag, suffix,
       Rapgap_Eplus0607_unfolded_iter0to8_step1-2_boot_batch0000.h5
       Rapgap_Eplus0607_sys0_unfolded_iter0to8_step1-2_batch0000.h5
       Djangoh_Eplus0607_unfolded_iter0to8_step1-2_reco_batch0000.h5
-      data_Eplus0607_unfolded_reco_batch0000.h5  (reco mode, data only: no tag)
+      data_Eplus0607_reco_batch0000.h5  (reco mode, data only)
+      Rapgap_Eplus0607_NoRad_batch0000.h5
+    Data and NoRad don't go through evaluate.py, so they have no "_unfolded_<batch_tag>"
     """
     if sys_list is None:
         sys_list = ['sys0', 'sys1', 'sys5', 'sys7', 'sys11']
 
     reco_string = "_reco" if reco else ""
 
-    def _glob(base_name, use_bootstrap=False):
+    def _glob(base_name, use_bootstrap=False, unfolded=True):
         bootstrap_string = "_boot" if use_bootstrap else ""
+        unfolded_string = f"_unfolded_{batch_tag}" if unfolded else ""
         pattern = os.path.join(
             data_folder,
-            f'{base_name}_unfolded_{batch_tag}{reco_string}{bootstrap_string}_batch*.h5'
+            f'{base_name}{unfolded_string}{reco_string}{bootstrap_string}_batch*.h5'
         )
         files = sorted(glob.glob(pattern))
         return files
@@ -98,7 +101,7 @@ def get_batch_files(data_folder, period, batch_tag, suffix,
             data_suffix = suffix.replace('boot', 'reco')
         data_pattern = os.path.join(
             data_folder,
-            f'data_{period}_unfolded_{data_suffix}_batch*.h5'
+            f'data_{period}_{data_suffix}_batch*.h5'
         )
         batch_files['data'] = sorted(glob.glob(data_pattern))
 
@@ -107,7 +110,7 @@ def get_batch_files(data_folder, period, batch_tag, suffix,
             batch_files[sys] = _glob(f'{nominal}_{period}_{sys}')
     if QED_corrections:
         # Gen-level MC without QED radiation, for the binned QED corrections
-        batch_files['NoRad'] = _glob(f'{nominal}_{period}_NoRad')
+        batch_files['NoRad'] = _glob(f'{nominal}_{period}_NoRad', unfolded=False)
     return batch_files
 
 
