@@ -560,8 +560,9 @@ def plot_observable(flags, var, batch_files, version):
         total_unc = np.sqrt(total_unc)
 
     # Gen-level Rapgap without QED radiation (NoRad), for the QED corrections and/or plotting
-    apply_QED = flags.QEDcorrections and not flags.reco and not flags.blind
-    plot_NoRad = flags.plot_NoRad and not flags.reco
+    # TODO: EEC QED corrections need to be implemented differently, so they're skipped for now
+    apply_QED = flags.QEDcorrections and not flags.reco and not flags.blind and not eec_mode
+    plot_NoRad = flags.plot_NoRad and not flags.reco and not eec_mode
     if apply_QED or plot_NoRad:
         if flags.verbose:
             print(f'Accumulating NoRad ({var}) ...')
