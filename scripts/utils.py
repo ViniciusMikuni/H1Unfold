@@ -934,6 +934,19 @@ def undo_standardizing(flags, dataloaders):
 #     return mc_file_names
 
 
+def iter_step_tag(niters, steps):
+    """File name tag for the evaluated iterations and steps, e.g. iter0to3_step2 or iter0-4-7_step1-2"""
+    niters = sorted(set(niters))
+    # Checking if niters is a continuous list
+    if len(niters) > 1 and niters == list(range(niters[0], niters[-1] + 1)):
+        # Every iteration from the first to the last: write it as a range
+        iter_str = f"{niters[0]}to{niters[-1]}"
+    else:
+        iter_str = "-".join(str(i) for i in niters)
+    steps = "-".join(str(s) for s in sorted(set(steps)))
+    return f"iter{iter_str}_step{steps}"
+
+
 def get_version(dataset, flags, opt):
     version = opt["NAME"]
     if "sys" in dataset:
@@ -949,17 +962,33 @@ def get_version(dataset, flags, opt):
 
 
 def evaluate_model(
-    flags, opt, dataset, dataloaders, version=None, bootstrap=False, nboot=0
+    flags,
+    opt,
+    dataset,
+    dataloaders,
+    niter=None,
+    step=2,
+    version=None,
+    bootstrap=False,
+    nboot=0,
+    mfold=None,
+    gather=True,
 ):
+    """Evaluate the OmniFold model of iteration niter (default flags.niter) and step (1 or 2).
+    Step 1 gives the reco-level ratio, set to 1 for events failing reco.
+    Pass a Multifold built with PrepareModel() as mfold to reuse it between checkpoints.
+    With gather=False, only this rank's weights are returned (no collective call)"""
+    if niter is None:
+        niter = flags.niter
     if version is None:
         version = get_version(dataset, flags, opt)
 
-    model_name = "{}/OmniFold_{}_iter{}_step2/checkpoint".format(
-        flags.weights, version, flags.niter
+    model_name = "{}/OmniFold_{}_iter{}_step{}/checkpoint".format(
+        flags.weights, version, niter, step
     )
     if bootstrap:
-        model_name = "{}/OmniFold_{}_iter{}_step2_strap{}/checkpoint".format(
-            flags.weights, version, flags.niter, nboot
+        model_name = "{}/OmniFold_{}_iter{}_step{}_strap{}/checkpoint".format(
+            flags.weights, version, niter, step, nboot
         )
 
     if hvd.rank() == 0:
@@ -967,15 +996,24 @@ def evaluate_model(
         print(f"model name: {model_name}")
         print("Loading model {}".format(model_name))
 
-    from omnifold import Multifold
+    if mfold is None:
+        from omnifold import Multifold
 
-    mfold = Multifold(version=version, verbose=hvd.rank() == 0)
-    mfold.PrepareModel()
-    mfold.model2.load_weights(
-        model_name
-    ).expect_partial()  # Doesn't matter which model is loaded since both have the same architecture
-    unfolded_weights = mfold.reweight(
-        dataloaders[dataset].gen, mfold.model2_ema, batch_size=1000
-    )
-    # return unfolded_weights
+        mfold = Multifold(version=version, verbose=hvd.rank() == 0)
+        mfold.PrepareModel()
+
+    if step == 1:
+        mfold.model1.load_weights(model_name).expect_partial()
+        unfolded_weights = mfold.reweight(
+            dataloaders[dataset].reco, mfold.model1_ema, batch_size=1000
+        )
+        # Same as RunStep1 in omnifold.py: no update for events without reco
+        unfolded_weights[~dataloaders[dataset].pass_reco] = 1.0
+    else:
+        mfold.model2.load_weights(model_name).expect_partial()
+        unfolded_weights = mfold.reweight(
+            dataloaders[dataset].gen, mfold.model2_ema, batch_size=1000
+        )
+    if not gather:
+        return unfolded_weights
     return hvd.allgather(tf.constant(unfolded_weights)).numpy()
