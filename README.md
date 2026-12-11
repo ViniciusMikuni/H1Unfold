@@ -116,7 +116,7 @@ Every requested iteration and step is stored in each batch file, so the jets are
 ```
 <base>_unfolded_<tag>[_reco][_boot]_batch<NNNN>.h5
 ```
-where `<tag>` comes from `--niter` and `--step` in the same way as for `evaluate.py`, e.g. `iter4to8_step2`. Data batch files have no tag: `data_<period>_unfolded[_reco]_batch<NNNN>.h5`.
+where `<tag>` comes from `--niter` and `--step` in the same way as for `evaluate.py`, e.g. `iter4to8_step2`. Data and NoRad files don't go through `evaluate.py`, so their batch files have no `_unfolded_<tag>`. Instead they look like `data_<period>[_reco]_batch<NNNN>.h5` and `Rapgap_<period>_NoRad[_reco]_batch<NNNN>.h5`.
 
 Each batch file contains:
 - the observables `jet_pt`, `jet_breit_pt`, `deltaphi`, `jet_tau10`, `zjet`, `zjet_breit`, plus `zjet_centauro`, `jet_centauro_pt`, `jet_centauro_E` and `Delta_zjet` with `--centauro`
@@ -138,6 +138,8 @@ srun -n 32 --mpi=pmi2 shifter --module=none python save_unfolded_weights.py \
 ```
 For data, pass the prep file and `--reco`: `--file data_Eplus0607_prep.h5 --reco`.
 
+For the QED corrections, pass the NoRad prep file without `--reco`: `--file Rapgap_Eplus0607_NoRad_prep.h5`. NoRad isn't used in training, so the whole file is processed instead of the `eval` split. Add `--centauro` if the other batch files have the Centauro observables.
+
 ## Including Centauro in analysis
 To include Centauro in the jet clustering and plotting, you need to install a separate fastjet installation that has fjcontrib. `install_fastjet_contrib.sh` does this automatically. This should be run from outside the shifter container.
 
@@ -156,7 +158,9 @@ shifter --image=vmikuni/tensorflow:ngc-23.12-tf2-v1 --module=none python plot_fr
     --batch_tag iter4to8_step2 \
     --niter 4 \
     --step 2 \
-    [--sys] [--blind] [--reco] [--bootstrap --nboot 50]
+    [--sys] [--blind] [--reco] [--bootstrap --nboot 50] [--QEDcorrections] [--plot_NoRad]
 ```
 
 Plots are saved as PDFs named `<version>_<period>_<var>_<tag>_iter<N>_step<S>.pdf` where `tag` is `unfolded`, `reco`, or `closure`.
+
+`--QEDcorrections` applies binned QED corrections to the unfolded data. The correction in each bin is the normalized gen-level distribution of Rapgap without QED radiation (NoRad) divided by that of the nominal Rapgap. The values are printed and plotted in `<version>_<period>_<var>_QEDcorrections.pdf`. `--plot_NoRad` adds the NoRad distribution to the plots. Both need the NoRad batch files in `--data_folder` and are skipped in `--reco` mode and for the EEC observables. The corrections are also not applied with `--blind`.
