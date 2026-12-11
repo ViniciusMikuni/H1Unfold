@@ -578,10 +578,16 @@ def plot_observable(flags, var, batch_files, version):
         ).filled(1)
         rapgap_plot['unfolded'] = rapgap_plot['unfolded'] * QED_corrections
 
+        print(f'{var} QED corrections:')
+        for low, high, correction in zip(binning[:-1], binning[1:], QED_corrections):
+            print(f'  [{low:.3g}, {high:.3g}): {correction:.4f}')
+
         fig, ax = utils.ScatterRoutine(
             {'RAPGAP Binned QED': (bin_centers, QED_corrections)},
             xlabel=info.name, ylabel='QED correction value',
         )
+        ax.set_ylim(0.8, 1.4)
+        ax.axhline(1.0, color='gray', linestyle='--')
         os.makedirs(flags.plot_folder, exist_ok=True)
         fig.savefig(os.path.join(flags.plot_folder, f'{version}_{flags.period}_{var}_QEDcorrections.pdf'))
 
