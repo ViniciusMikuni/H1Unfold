@@ -351,13 +351,7 @@ class Multifold:
     def CompileModel(self, lr, fixed=False):
         if self.num_steps_reco is None:
             self.num_steps_reco = (
-                int(
-                    0.7
-                    * (
-                        self.mc.unweighted_num_pass_reco
-                        + self.data.unweighted_num_pass_reco
-                    )
-                )
+                (self.mc.unweighted_num_pass_reco + self.data.unweighted_num_pass_reco)
                 // hvd.size()
                 // self.BATCH_SIZE
             )
