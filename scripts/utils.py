@@ -430,6 +430,7 @@ def HistRoutine(
     uncertainty=None,
     stat_uncertainty=None,
     show_stat_points=None,
+    show_top_band=False,
 ):
     """
     Generate a histogram plot with optional ratio and uncertainties.
@@ -446,6 +447,7 @@ def HistRoutine(
         plot_ratio (bool): Whether to plot the ratio to the reference distribution.
         weights (dict): Optional weights for each distribution in feed_dict.
         uncertainty (array-like): Optional uncertainties for the ratio plot.
+        show_top_band (bool): Also draw the uncertainty band around the reference in the top panel.
 
     Returns:
         fig, ax0: The generated figure and main axis.
@@ -519,6 +521,8 @@ def HistRoutine(
                 color="black",
                 label=options.name_translate[plot_name],
                 markersize=8,
+                capsize=3 if show_top_band else None,
+                zorder=3,
             )
         else:
             dist, _, _ = ax0.hist(
@@ -581,6 +585,16 @@ def HistRoutine(
                         edgecolor="grey",
                         label="Systematic Uncertainty",
                     )
+
+    if show_top_band and uncertainty is not None:
+        band = dict(
+            x=xaxis,
+            height=2 * uncertainty * reference_hist,
+            width=np.diff(binning),
+            bottom=reference_hist * (1 - uncertainty),
+        )
+        ax0.bar(**band, color="k", alpha=0.2)
+        ax0.bar(**band, hatch="//", color="none", edgecolor="grey")
 
     grey_patch = Patch(
         facecolor="grey",

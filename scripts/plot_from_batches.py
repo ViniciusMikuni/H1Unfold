@@ -498,6 +498,7 @@ def plot_observable(flags, var, batch_files, version):
     # Systematic uncertainty -- EXACT same formula as plot_part_observable
     # ------------------------------------------------------------------
     total_unc = None
+    sys_unc = None
     data_stat_unc = np.zeros(len(binning) - 1)
 
     if flags.sys:
@@ -531,6 +532,7 @@ def plot_observable(flags, var, batch_files, version):
             print_label = 'non-closure' if sys_label == 'Rapgap' else sys_label
             print(f'{var} {print_label}: max uncertainty = {np.max(np.sqrt(unc)):.4f}')
 
+        sys_unc = np.sqrt(total_unc)
         # Statistical uncertainties
         if flags.reco:
             unc = 1.0 / (1e-9 + data_raw_counts)
@@ -639,9 +641,10 @@ def plot_observable(flags, var, batch_files, version):
         binning=binning,
         reference_name='Djangoh' if flags.blind and flags.reco else ('data' if flags.reco else data_name),
         label_loc='upper left',
-        uncertainty=total_unc,
+        uncertainty=sys_unc,
         stat_uncertainty=data_stat_unc,
         show_stat_points=not flags.blind,
+        **({} if eec_mode else {'show_top_band': not flags.blind}),
     )
 
     ax.set_ylim(info.ylow, info.yhigh)
