@@ -587,6 +587,10 @@ def plot_observable(flags, var, batch_files, version):
             xlabel=info.name, ylabel='QED correction value',
         )
         ax.set_ylim(0.8, 1.4)
+        # Setting log scale. Auto pick lower edge if log axis would start at 0
+        if info.logx:
+            ax.set_xscale('log')
+        ax.set_xlim(binning[0] if binning[0] > 0 or not info.logx else None, binning[-1])
         ax.axhline(1.0, color='gray', linestyle='--')
         os.makedirs(flags.plot_folder, exist_ok=True)
         fig.savefig(os.path.join(flags.plot_folder, f'{version}_{flags.period}_{var}_QEDcorrections.pdf'))
