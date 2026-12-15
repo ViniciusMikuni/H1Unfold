@@ -153,9 +153,9 @@ if __name__ == "__main__":
         if flags.verbose and hvd.rank() == 0:
             print(80 * "#")
             print("Running booststrap with ID: {}".format(flags.nstrap))
-            np.random.seed(flags.nstrap * (hvd.rank() + 1))
             print(80 * "#")
-        data.weight = np.random.poisson(1, data.weight.shape[0])
+        np.random.seed(flags.nstrap * (hvd.rank() + 1))
+        data.weight = data.weight * np.random.poisson(1, data.weight.shape[0])
 
     K.clear_session()
     mfold = Multifold(
