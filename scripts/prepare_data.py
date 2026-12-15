@@ -651,13 +651,13 @@ if __name__ == "__main__":
     elif flags.sample == "RapgapEp_sys1":
         log("Processing Rapgap")
         file_list = find_files_with_string(
-            flags.data_input + "/sys/out_ep0607",
+            flags.data_input + "/sys/out_ep0607_corrected_sys1_sys5",
             "Rapgap_Eplus0607_*sys_1.root",
             exclude=excluded,
         )
         process_files(
             file_list,
-            flags.data_input + "/sys/out_ep0607",
+            flags.data_input + "/sys/out_ep0607_corrected_sys1_sys5",
             name="Rapgap",
             data_output=flags.data_output,
             output_prefix="Rapgap_Eplus0607_sys1",
@@ -669,13 +669,13 @@ if __name__ == "__main__":
     elif flags.sample == "RapgapEp_sys5":
         log("Processing Rapgap")
         file_list = find_files_with_string(
-            flags.data_input + "/sys/out_ep0607",
+            flags.data_input + "/sys/out_ep0607_corrected_sys1_sys5",
             "Rapgap_Eplus0607_*sys_5.root",
             exclude=excluded,
         )
         process_files(
             file_list,
-            flags.data_input + "/sys/out_ep0607",
+            flags.data_input + "/sys/out_ep0607_corrected_sys1_sys5",
             name="Rapgap",
             data_output=flags.data_output,
             output_prefix="Rapgap_Eplus0607_sys5",
@@ -827,13 +827,13 @@ if __name__ == "__main__":
     elif flags.sample == "RapgapEm_sys1":
         log("Processing Rapgap")
         file_list = find_files_with_string(
-            flags.data_input + "/sys/out_em06",
+            flags.data_input + "/sys/out_em06_corrected_sys1_sys5",
             "Rapgap_Eminus06_*sys_1.root",
             exclude=excluded,
         )
         process_files(
             file_list,
-            flags.data_input + "/sys/out_em06",
+            flags.data_input + "/sys/out_em06_corrected_sys1_sys5",
             name="Rapgap",
             data_output=flags.data_output,
             output_prefix="Rapgap_Eminus06_sys1",
@@ -845,13 +845,13 @@ if __name__ == "__main__":
     elif flags.sample == "RapgapEm_sys5":
         log("Processing Rapgap")
         file_list = find_files_with_string(
-            flags.data_input + "/sys/out_em06",
+            flags.data_input + "/sys/out_em06_corrected_sys1_sys5",
             "Rapgap_Eminus06_*sys_5.root",
             exclude=excluded,
         )
         process_files(
             file_list,
-            flags.data_input + "/sys/out_em06",
+            flags.data_input + "/sys/out_em06_corrected_sys1_sys5",
             name="Rapgap",
             data_output=flags.data_output,
             output_prefix="Rapgap_Eminus06_sys5",
