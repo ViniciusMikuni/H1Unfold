@@ -28,10 +28,15 @@ parser.add_option(
 )
 parser.add_option("--iter", default=0, help="Iteration to load")
 parser.add_option("--step", default=1, help="Step to load")
+parser.add_option(
+    "--job", default=None, help="jobNum of the trainings (train.py --jobNum)"
+)
 (flags, args) = parser.parse_args()
 
 opt = utils.LoadJson(flags.config)
-version = opt["NAME"]
+version = opt["NAME"] + "_ep"
+if flags.job is not None:
+    version += f"_job{flags.job}"
 
 baseline_file = "{}/OmniFold_{}_iter{}_step{}.pkl".format(
     flags.weights, version, flags.iter, flags.step
@@ -51,7 +56,13 @@ plot_dict = {
     "Pre-trained": history_ft["val_loss"],
 }
 
-fig, ax = utils.PlotRoutine(plot_dict, xlabel="Epochs", ylabel="Validation Loss")
+fig, ax = utils.PlotRoutine(
+    plot_dict,
+    xlabel="Epochs",
+    ylabel="Validation Loss",
+    show_phasespace=False,
+    show_label=False,
+)
 fig.savefig(
     "{}/loss_{}_{}.pdf".format(flags.plot_folder, flags.iter, flags.step),
     bbox_inches="tight",

@@ -216,7 +216,15 @@ def SetGrid(ratio=True):
     return fig, gs
 
 
-def FormatFig(xlabel, ylabel, ax0, xpos=0.8, ypos=0.95, show_phasespace=True):
+def FormatFig(
+    xlabel,
+    ylabel,
+    ax0,
+    xpos=0.8,
+    ypos=0.95,
+    show_phasespace=True,
+    show_label=True,
+):
     # Limit number of digits in ticks
     # y_loc, _ = plt.yticks()
     # y_update = ['%.1f' % y for y in y_loc]
@@ -235,8 +243,9 @@ def FormatFig(xlabel, ylabel, ax0, xpos=0.8, ypos=0.95, show_phasespace=True):
         ax0.set_xlabel(xlabel, fontsize=24)
         ax0.set_ylabel(ylabel)
 
-    text = r"$\bf{H1 Preliminary}$"
-    WriteText(xpos, ypos, text, ax0, align="left")
+    if show_label:
+        text = r"$\bf{H1 Preliminary}$"
+        WriteText(xpos, ypos, text, ax0, align="left")
 
     # Plots that aren't observables (e.g. loss curves) only get the H1 label
     if not show_phasespace:
@@ -338,6 +347,7 @@ def PlotRoutine(
     reference_name="gen",
     plot_ratio=False,
     show_phasespace=True,
+    show_label=True,
 ):
     if plot_ratio:
         assert reference_name in feed_dict.keys(), (
@@ -366,7 +376,13 @@ def PlotRoutine(
 
     ax0.legend(loc="best", fontsize=16, ncol=1)
     if plot_ratio:
-        FormatFig(xlabel="", ylabel=ylabel, ax0=ax0, show_phasespace=show_phasespace)
+        FormatFig(
+            xlabel="",
+            ylabel=ylabel,
+            ax0=ax0,
+            show_phasespace=show_phasespace,
+            show_label=show_label,
+        )
         plt.ylabel("Difference. (%)")
         plt.xlabel(xlabel)
         plt.axhline(y=0.0, color="r", linestyle="--", linewidth=1)
@@ -376,7 +392,11 @@ def PlotRoutine(
 
     else:
         FormatFig(
-            xlabel=xlabel, ylabel=ylabel, ax0=ax0, show_phasespace=show_phasespace
+            xlabel=xlabel,
+            ylabel=ylabel,
+            ax0=ax0,
+            show_phasespace=show_phasespace,
+            show_label=show_label,
         )
 
     return fig, ax0
