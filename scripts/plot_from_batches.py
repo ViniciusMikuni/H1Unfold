@@ -165,8 +165,8 @@ def parse_arguments():
                         help='Also plot the gen-level Rapgap histogram without QED radiation (not in reco mode)')
     flags = parser.parse_args()
 
-    if flags.blind and flags.reco:
-        raise ValueError('Unable to run blinded and reco modes at the same time')
+    if flags.blind and flags.reco and flags.sys:
+        raise ValueError('Systematics are not available for blinded reco plots')
     if flags.step == 1 and flags.niter != 0:
         parser.error('step 1 is only evaluated at iteration 0')
     if flags.bootstrap and flags.step == 1:
@@ -457,7 +457,7 @@ def plot_observable(flags, var, batch_files, version):
 
     # Reco data raw counts (for stat uncertainty)
     data_raw_counts = None
-    if flags.reco and 'data' in batch_files:
+    if flags.reco and not flags.blind and 'data' in batch_files:
         if flags.verbose:
             print(f'Accumulating data counts ({var}) ...')
         n_bins = len(binning) - 1
@@ -637,7 +637,7 @@ def plot_observable(flags, var, batch_files, version):
         logy=info.logy,
         logx=info.logx,
         binning=binning,
-        reference_name='data' if flags.reco else data_name,
+        reference_name='Djangoh' if flags.blind and flags.reco else ('data' if flags.reco else data_name),
         label_loc='upper left',
         uncertainty=total_unc,
         stat_uncertainty=data_stat_unc,
@@ -657,7 +657,7 @@ def plot_observable(flags, var, batch_files, version):
 
     os.makedirs(flags.plot_folder, exist_ok=True)
     if flags.blind:
-        plot_tag = 'closure'
+        plot_tag = 'closure_reco' if flags.reco else 'closure'
     elif flags.reco:
         plot_tag = 'reco'
     else:
