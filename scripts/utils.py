@@ -956,6 +956,8 @@ def get_version(dataset, flags, opt):
         # Djangoh used for model uncertainty
         version += "_sys_model"
     version += f"_{flags.dataset}"
+    if getattr(flags, "jobNum", -1) != -1:
+        version += f"_job{flags.jobNum}"
     if flags.load_pretrain:
         version += "_pretrained"
     return version

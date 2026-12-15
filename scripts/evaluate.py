@@ -96,6 +96,12 @@ def parse_arguments():
         "Required with --bootstrap",
     )
     parser.add_argument(
+        "--jobNum",
+        type=int,
+        default=-1,
+        help="Evaluate the models trained with train.py --jobNum N",
+    )
+    parser.add_argument(
         "--closure_only",
         action="store_true",
         default=False,
@@ -192,6 +198,8 @@ def main():
     if "Rapgap" in flags.file and "sys" not in flags.file:
         # Same name train.py/omnifold.py give the closure model
         closure_version = f"{opt['NAME']}_{flags.dataset}_closure"
+        if flags.jobNum != -1:
+            closure_version += f"_job{flags.jobNum}"
         if flags.load_pretrain:
             closure_version += "_pretrained"
         mfold_closure = Multifold(version=closure_version, verbose=hvd.rank() == 0)
@@ -249,6 +257,8 @@ def main():
     if hvd.rank() == 0:
         print("Done with network evaluation, saving new files...")
         replace_string = f"unfolded_{utils.iter_step_tag(flags.niter, flags.step)}"
+        if flags.jobNum != -1:
+            replace_string = f"job{flags.jobNum}_{replace_string}"
         input_file_name = os.path.join(
             flags.data_folder, utils.get_sample_name(flags.file, flags.dataset)
         )
