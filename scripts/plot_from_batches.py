@@ -22,10 +22,10 @@ Plot style uses utils.HistRoutinePart (same as plot_part_from_file.py).
 import argparse
 import glob
 import os
-import gc
 
 import numpy as np
 import h5py as h5
+import matplotlib.pyplot as plt
 import uproot
 
 import utils
@@ -281,7 +281,6 @@ def accumulate_histograms(file_list, var, binning, weight_keys,
                 batch = _accumulate_jet_file(fh5, var, binning, weight_keys)
         for lbl in totals:
             totals[lbl] += batch[lbl]
-        gc.collect()
 
     return totals
 
@@ -317,7 +316,6 @@ def accumulate_bootstrap_histograms(file_list, var, binning, nboot, iter_step_st
         for i in range(1, nboot):
             if str(i) in batch:
                 boot_counts[i - 1] += batch[str(i)]
-        gc.collect()
 
     return boot_counts
 
@@ -346,6 +344,49 @@ def load_pythia_histogram(root_file, var, binning):
     counts, _ = np.histogram(vals, bins=binning)
     bin_centers = 0.5 * (binning[:-1] + binning[1:])
     return bin_centers, counts
+
+
+# ---------------------------------------------------------------------------
+# Systematic breakdown plot
+# ---------------------------------------------------------------------------
+
+SYS_BREAKDOWN_STYLE = {
+    'Total':       dict(color='black', linestyle=':', linewidth=2),
+    'Stat':        dict(color='tab:cyan', linestyle='-', linewidth=2),
+    'non-closure': dict(color='tab:pink', linestyle='-', linewidth=2),
+    'Djangoh':     dict(color='saddlebrown', linestyle='-', linewidth=2),
+    'sys0':        dict(color='tab:blue', linestyle='-', linewidth=2),
+    'sys1':        dict(color='tab:orange', linestyle='-', linewidth=2),
+    'sys5':        dict(color='tab:green', linestyle='-', linewidth=2),
+    'sys7':        dict(color='tab:red', linestyle='-', linewidth=2),
+    'sys11':       dict(color='tab:purple', linestyle='-', linewidth=2),
+}
+
+
+def plot_sys_breakdown(info, binning, deviations, total_unc, stat_unc, niter, step):
+    """
+    Size of each relative uncertainty per bin in %, and the total uncertainty
+    (same total as the main plot: all sources and the stat uncertainty in quadrature).
+    """
+    fig, ax = plt.subplots(figsize=(10, 7))
+    ax.stairs(100 * total_unc, binning, label='Total', zorder=3, **SYS_BREAKDOWN_STYLE['Total'])
+
+    for label, dev in deviations.items():
+        ax.stairs(100 * np.abs(dev), binning, label=label, **SYS_BREAKDOWN_STYLE.get(label, {}))
+    if np.any(stat_unc > 0):
+        ax.stairs(100 * stat_unc, binning, label='Stat', **SYS_BREAKDOWN_STYLE['Stat'])
+
+    if info.logx:
+        ax.set_xscale('log')
+    # Show the full binning, but let matplotlib pick the lower edge if a log axis would start at 0 (deltaphi)
+    ax.set_xlim(binning[0] if binning[0] > 0 or not info.logx else None, binning[-1])
+    ax.set_ylim(0, 110 * np.max(total_unc))
+    ax.set_xlabel(info.name)
+    ax.set_ylabel('Relative uncertainty [%]')
+    ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.01), ncol=5, fontsize=16, frameon=False,
+              title=f'Iteration {niter}', title_fontsize=20)
+    fig.tight_layout()
+    return fig
 
 
 # ---------------------------------------------------------------------------
@@ -475,7 +516,6 @@ def plot_observable(flags, var, batch_files, version):
                     vals = fh5[var][:]
                     valid = get_valid_mask(fh5, var, vals)
                     data_raw_counts += np.histogram(vals[valid], bins=binning)[0]
-            gc.collect()
 
     # Bootstrap (weights1..weightsN stored inside the same Rapgap batch files)
     boot_raw = None
@@ -500,6 +540,7 @@ def plot_observable(flags, var, batch_files, version):
     total_unc = None
     sys_unc = None
     data_stat_unc = np.zeros(len(binning) - 1)
+    sys_deviations = {}  # signed relative deviation of each source, for the breakdown plot
 
     if flags.sys:
         total_unc = np.zeros(len(binning) - 1)
@@ -527,9 +568,11 @@ def plot_observable(flags, var, batch_files, version):
             else:
                 continue
 
-            unc = (np.ma.divide(sys_hist, ref_hist).filled(1) - 1) ** 2
+            deviation = np.ma.divide(sys_hist, ref_hist).filled(1) - 1
+            unc = deviation ** 2
             total_unc += unc
             print_label = 'non-closure' if sys_label == 'Rapgap' else sys_label
+            sys_deviations[print_label] = deviation
             print(f'{var} {print_label}: max uncertainty = {np.max(np.sqrt(unc)):.4f}')
 
         sys_unc = np.sqrt(total_unc)
@@ -666,6 +709,14 @@ def plot_observable(flags, var, batch_files, version):
     else:
         plot_tag = 'unfolded'
     fig.savefig(os.path.join(flags.plot_folder, f'{version}_{flags.period}_{var}_{plot_tag}{iter_step_string}.pdf'))
+    plt.close(fig)
+
+    if flags.sys:
+        fig = plot_sys_breakdown(info, binning, sys_deviations, total_unc, data_stat_unc, flags.niter, flags.step)
+        fig.savefig(os.path.join(
+            flags.plot_folder, f'{version}_{flags.period}_{var}_{plot_tag}_sys_breakdown{iter_step_string}.pdf'
+        ))
+        plt.close(fig)
 
 
 # ---------------------------------------------------------------------------
