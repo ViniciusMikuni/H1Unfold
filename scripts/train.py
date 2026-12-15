@@ -28,6 +28,11 @@ if __name__ == "__main__":
         help="Folder containing data and MC files",
     )
     parser.add_argument(
+        "--weights",
+        default="../weights",
+        help="Folder to save the trained models (and load the pretrained model from)",
+    )
+    parser.add_argument(
         "--config",
         default="config_general.json",
         help="Basic config file containing general options",
@@ -162,6 +167,7 @@ if __name__ == "__main__":
         load_pretrain=flags.load_pretrain,
         verbose=flags.verbose,
         dataset=flags.dataset,
+        weights_folder=flags.weights,
     )
 
     mfold.mc = mc

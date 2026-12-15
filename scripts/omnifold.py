@@ -29,6 +29,7 @@ class Multifold:
         verbose=1,
         start=0,
         dataset="ep",
+        weights_folder="../weights",
     ):
         self.version = version
         self.dataset = dataset
@@ -59,7 +60,7 @@ class Multifold:
         self.mc = None
         self.data = None
 
-        self.weights_folder = "../weights"
+        self.weights_folder = weights_folder
         # if self.nstrap>0:
         #     self.weights_folder = '../weights_strap'
         if not os.path.exists(self.weights_folder):
