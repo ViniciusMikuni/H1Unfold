@@ -693,7 +693,11 @@ def plot_observable(flags, var, batch_files, version):
         uncertainty=sys_unc,
         stat_uncertainty=data_stat_unc,
         show_stat_points=not flags.blind,
-        **({} if eec_mode else {'show_top_band': not flags.blind, 'ratio_label': ratio_label}),
+        **({} if eec_mode else {
+            'show_top_band': not flags.blind,
+            'ratio_label': ratio_label,
+            'show_points': not flags.blind and not flags.reco,
+        }),
     )
 
     ax.set_ylim(info.ylow, info.yhigh)

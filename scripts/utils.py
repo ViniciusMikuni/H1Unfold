@@ -416,6 +416,17 @@ def ScatterRoutine(feed_dict, xlabel="", ylabel=""):
     return fig, ax0
 
 
+def shifted_bin_centers(binning, shift, logx=False):
+    """Bin centers moved sideways by shift, in units of half the bin width as seen on the axis"""
+    low, high = binning[:-1], binning[1:]
+    centers = 0.5 * (low + high)
+    if logx:
+        # A bin starting at 0 has no width on a log axis: use half its center as the lower edge
+        low = np.where(low > 0, low, centers / 2)
+        return centers * np.sqrt(high / low) ** shift
+    return centers + shift * 0.5 * (high - low)
+
+
 def HistRoutine(
     feed_dict,
     xlabel="",
@@ -432,6 +443,7 @@ def HistRoutine(
     show_stat_points=None,
     show_top_band=False,
     ratio_label="Pred./Ref.",
+    show_points=False,
 ):
     """
     Generate a histogram plot with optional ratio and uncertainties.
@@ -450,6 +462,7 @@ def HistRoutine(
         uncertainty (array-like): Optional uncertainties for the ratio plot.
         show_top_band (bool): Also draw the uncertainty band around the reference in the top panel.
         ratio_label (str): Y axis label of the ratio panel.
+        show_points (bool): Draw the models as points, shifted within each bin, instead of histograms.
 
     Returns:
         fig, ax0: The generated figure and main axis.
@@ -522,9 +535,26 @@ def HistRoutine(
                 fmt="o",
                 color="black",
                 label=options.name_translate[plot_name],
-                markersize=8,
+                markersize=10 if show_points else 8,
                 capsize=3 if show_top_band else None,
                 zorder=3,
+            )
+        elif show_points:
+            dist, _ = np.histogram(
+                data, bins=binning, density=True, weights=np.asarray(plot_weights)
+            )
+            x_points = shifted_bin_centers(binning, options.xaxis_disp[plot_name], logx)
+            point_style = dict(
+                marker=options.markers[plot_name],
+                color=options.colors[plot_name],
+                linestyle="None",
+                markersize=13,
+                markerfacecolor="none",
+                markeredgewidth=2.5,
+                zorder=3,
+            )
+            ax0.plot(
+                x_points, dist, label=options.name_translate[plot_name], **point_style
             )
         else:
             dist, _, _ = ax0.hist(
@@ -543,26 +573,29 @@ def HistRoutine(
         if plot_ratio and plot_name != reference_name:
             ratio = np.ma.divide(dist, reference_hist).filled(0)
 
-            bin_edges = np.zeros(len(binning))
-            for i in range(len(binning)):
-                bin_edges[i] = binning[i]
+            if show_points:
+                ax1.plot(x_points, ratio, **point_style)
+            else:
+                bin_edges = np.zeros(len(binning))
+                for i in range(len(binning)):
+                    bin_edges[i] = binning[i]
 
-            # Create extended ratio array for steps-post style
-            extended_ratio = np.zeros(len(bin_edges))
-            for i in range(len(ratio)):
-                extended_ratio[i] = ratio[i]
+                # Create extended ratio array for steps-post style
+                extended_ratio = np.zeros(len(bin_edges))
+                for i in range(len(ratio)):
+                    extended_ratio[i] = ratio[i]
 
-            ax1.plot(
-                bin_edges,
-                extended_ratio,
-                color=options.colors[plot_name],
-                drawstyle="steps-post",
-                linestyle="-",
-                lw=3,
-                ms=10,
-                markerfacecolor="none",
-                markeredgewidth=3,
-            )
+                ax1.plot(
+                    bin_edges,
+                    extended_ratio,
+                    color=options.colors[plot_name],
+                    drawstyle="steps-post",
+                    linestyle="-",
+                    lw=3,
+                    ms=10,
+                    markerfacecolor="none",
+                    markeredgewidth=3,
+                )
 
             # Add uncertainties
             if uncertainty is not None:
@@ -609,7 +642,7 @@ def HistRoutine(
             yerr=stat_uncertainty,
             marker="o",
             linestyle="None",
-            markersize=8,
+            markersize=10 if show_points else 8,
             color="black",
             capsize=3,
         )
@@ -625,6 +658,9 @@ def HistRoutine(
         ax0.set_xscale("log")
         if plot_ratio:
             ax1.set_xscale("log")
+        if show_points and binning[0] == 0:
+            # A log axis can't start at 0: leave room for the points of the first bin
+            ax0.set_xlim(left=binning[1] / 4)
 
     # Add legend and format axes
     # ax0.legend(loc=label_loc, fontsize=16, ncol=2)
