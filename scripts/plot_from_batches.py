@@ -667,10 +667,11 @@ def plot_observable(flags, var, batch_files, version):
         feed_dict['data']    = bin_centers
         weights_dict['data'] = data_density * bin_widths
 
+    y_name = info.name.replace('[GeV]', r'[$\mathrm{GeV}^{-1}$]').replace('[rad]', r'[$\mathrm{rad}^{-1}$]')
     ylabel = (
-        r'1/N $\mathrm{dN}/\mathrm{d}$%s' % info.name
+        r'1/N $\mathrm{dN}/\mathrm{d}$%s' % y_name
         if flags.reco
-        else r'$1/\sigma$ $\mathrm{d}\sigma/\mathrm{d}$%s' % info.name
+        else r'$1/\sigma$ $\mathrm{d}\sigma/\mathrm{d}$%s' % y_name
     )
 
     if flags.blind:
