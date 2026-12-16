@@ -643,8 +643,8 @@ def HistRoutine(
         ax0.set_xscale("log")
         if plot_ratio:
             ax1.set_xscale("log")
-        if show_points and binning[0] == 0:
-            # A log axis can't start at 0: leave room for the points of the first bin
+        if binning[0] == 0:
+            # A log axis can't start at 0: leave room for the first bin
             ax0.set_xlim(left=binning[1] / 4)
 
     # Add legend and format axes
