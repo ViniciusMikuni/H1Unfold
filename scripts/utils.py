@@ -417,14 +417,20 @@ def ScatterRoutine(feed_dict, xlabel="", ylabel=""):
 
 
 def shifted_bin_centers(binning, shift, logx=False):
-    """Bin centers moved sideways by shift, in units of half the bin width as seen on the axis"""
+    """Bin centers moved sideways by shift, in units of half the bin width as seen on the axis.
+
+    The half width is capped at 7% of the axis so that points stay close together in wide bins.
+    """
     low, high = binning[:-1], binning[1:]
     centers = 0.5 * (low + high)
     if logx:
-        # A bin starting at 0 has no width on a log axis: use half its center as the lower edge
-        low = np.where(low > 0, low, centers / 2)
-        return centers * np.sqrt(high / low) ** shift
-    return centers + shift * 0.5 * (high - low)
+        # A log axis can't start at 0: HistRoutine starts it at a quarter of the first upper edge
+        low = np.where(low > 0, low, high / 4)
+        widths = np.log(high / low)
+    else:
+        widths = high - low
+    offset = shift * np.minimum(0.5 * widths, 0.07 * np.sum(widths))
+    return centers * np.exp(offset) if logx else centers + offset
 
 
 def HistRoutine(
