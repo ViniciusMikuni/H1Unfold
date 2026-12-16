@@ -141,10 +141,10 @@ name_translate = {
     "Rapgap": "RAPGAP",
     "Rapgap_NoRad": "RAPGAP (no QED radiation)",
     "Rapgap_unfolded": "RAPGAP + Unfolding",
-    "Rapgap_closure": "RAPGAP Closure",
+    "Rapgap_closure": "RAPGAP unfolded to DJANGOH",
     "Djangoh": "DJANGOH",
-    "data": "Data (inc. stat uncertainty)",
-    "Data_unfolded": "Data Unfolded (inc. stat uncertainty)",
+    "data": "Data",
+    "Data_unfolded": "Unfolded data",
 }
 
 reco_vars = {

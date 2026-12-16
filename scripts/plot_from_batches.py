@@ -673,6 +673,11 @@ def plot_observable(flags, var, batch_files, version):
         else r'$1/\sigma$ $\mathrm{d}\sigma/\mathrm{d}$%s' % info.name
     )
 
+    if flags.blind:
+        ratio_label = 'Ratio to Djangoh' if flags.reco else 'Model / Unfolded'
+    else:
+        ratio_label = 'Model / Data'
+
     hist_routine = utils.HistRoutinePart if eec_mode else utils.HistRoutine
     fig, ax = hist_routine(
         feed_dict,
@@ -687,7 +692,7 @@ def plot_observable(flags, var, batch_files, version):
         uncertainty=sys_unc,
         stat_uncertainty=data_stat_unc,
         show_stat_points=not flags.blind,
-        **({} if eec_mode else {'show_top_band': not flags.blind}),
+        **({} if eec_mode else {'show_top_band': not flags.blind, 'ratio_label': ratio_label}),
     )
 
     ax.set_ylim(info.ylow, info.yhigh)

@@ -257,7 +257,7 @@ def FormatFig(
     phasespace_text = r"$Q^2>150~\mathrm{GeV}^2, 0.2<y<0.7$"
     if "Breit frame" in xlabel.strip():
         frame_text = "Breit Frame"
-        phasespace_text += "\n" + r"$p_T^{jet} > 5 GeV\ k_{T}, R = 1.0$"
+        phasespace_text += "\n" + r"$p_T^{jet} > 5~\mathrm{GeV}\ k_{T}, R = 1.0$"
     elif "Centauro" in xlabel.strip():
         frame_text = "Breit Frame"
         phasespace_text += "\n" + r"$z^{jet} > 0.2\ Centauro, R = 1.0$"
@@ -265,13 +265,13 @@ def FormatFig(
         frame_text = "Lab + Breit Frame"
         phasespace_text += (
             "\n"
-            + r"$p_T^{jet} > 10 GeV\ k_{T}, R = 1.0$"
+            + r"$p_T^{jet} > 10~\mathrm{GeV}\ k_{T}, R = 1.0$"
             + "\n"
             + r"$z^{jet} > 0.2\ Centauro, R = 1.0$"
         )
     else:
         frame_text = "Lab Frame"
-        phasespace_text += "\n" + r"$p_T^{jet} > 10 GeV\ k_{T}, R = 1.0$"
+        phasespace_text += "\n" + r"$p_T^{jet} > 10~\mathrm{GeV}\ k_{T}, R = 1.0$"
 
     WriteText(xpos, ypos - 0.15, frame_text, ax0, fontsize=18, align="left")
     WriteText(xpos, ypos - 0.25, phasespace_text, ax0, fontsize=18, align="left")
@@ -431,6 +431,7 @@ def HistRoutine(
     stat_uncertainty=None,
     show_stat_points=None,
     show_top_band=False,
+    ratio_label="Pred./Ref.",
 ):
     """
     Generate a histogram plot with optional ratio and uncertainties.
@@ -448,6 +449,7 @@ def HistRoutine(
         weights (dict): Optional weights for each distribution in feed_dict.
         uncertainty (array-like): Optional uncertainties for the ratio plot.
         show_top_band (bool): Also draw the uncertainty band around the reference in the top panel.
+        ratio_label (str): Y axis label of the ratio panel.
 
     Returns:
         fig, ax0: The generated figure and main axis.
@@ -596,14 +598,6 @@ def HistRoutine(
         ax0.bar(**band, color="k", alpha=0.2)
         ax0.bar(**band, hatch="//", color="none", edgecolor="grey")
 
-    grey_patch = Patch(
-        facecolor="grey",
-        alpha=0.5,
-        hatch="//",
-        edgecolor="black",
-        label="Systematic Uncertainty",
-    )
-
     ## draw data points at 1 with stat uncertainties on the bottom panel
     # Default (None) keeps the original behavior: only draw them when the reference is data
     if show_stat_points is None:
@@ -634,16 +628,11 @@ def HistRoutine(
 
     # Add legend and format axes
     # ax0.legend(loc=label_loc, fontsize=16, ncol=2)
-    handles, labels = ax0.get_legend_handles_labels()
-    handles.append(grey_patch)
-    labels.append("Systematic Uncertainty")
-    ax0.legend(handles, labels, loc=label_loc, fontsize=20, ncol=1)
-
-    # ax0.legend(loc=label_loc, fontsize=20, ncol=1)
+    ax0.legend(loc=label_loc, fontsize=20, ncol=1)
 
     if plot_ratio:
         FormatFig(xlabel=xlabel, ylabel=ylabel, ax0=ax0)
-        ax1.set_ylabel("Pred./Ref.")
+        ax1.set_ylabel(ratio_label, fontsize=20)
         ax1.axhline(y=1.0, color="r", linestyle="-", linewidth=1)
         ax1.set_ylim([0.5, 1.5])
         if "Breit" in xlabel:
