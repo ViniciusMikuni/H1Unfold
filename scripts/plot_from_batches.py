@@ -351,15 +351,15 @@ def load_pythia_histogram(root_file, var, binning):
 # ---------------------------------------------------------------------------
 
 SYS_BREAKDOWN_STYLE = {
-    'Total':       dict(color='black', linestyle=':', linewidth=2),
-    'Stat':        dict(color='tab:cyan', linestyle='-', linewidth=2),
-    'non-closure': dict(color='tab:pink', linestyle='-', linewidth=2),
-    'Djangoh':     dict(color='saddlebrown', linestyle='-', linewidth=2),
-    'sys0':        dict(color='tab:blue', linestyle='-', linewidth=2),
-    'sys1':        dict(color='tab:orange', linestyle='-', linewidth=2),
-    'sys5':        dict(color='tab:green', linestyle='-', linewidth=2),
-    'sys7':        dict(color='tab:red', linestyle='-', linewidth=2),
-    'sys11':       dict(color='tab:purple', linestyle='-', linewidth=2),
+    'Total':       dict(label='Total', color='black', linestyle=':', linewidth=2),
+    'Stat':        dict(label=options.sys_translate['stat'], color='tab:cyan', linestyle='-', linewidth=2),
+    'non-closure': dict(label=options.sys_translate['closure'], color='tab:pink', linestyle='-', linewidth=2),
+    'Djangoh':     dict(label=options.sys_translate['model'], color='saddlebrown', linestyle='-', linewidth=2),
+    'sys0':        dict(label=options.sys_translate['sys_0'], color='tab:blue', linestyle='-', linewidth=2),
+    'sys1':        dict(label=options.sys_translate['sys_1'], color='tab:orange', linestyle='-', linewidth=2),
+    'sys5':        dict(label=options.sys_translate['sys_5'], color='tab:green', linestyle='-', linewidth=2),
+    'sys7':        dict(label=options.sys_translate['sys_7'], color='tab:red', linestyle='-', linewidth=2),
+    'sys11':       dict(label=options.sys_translate['sys_11'], color='tab:purple', linestyle='-', linewidth=2),
 }
 
 
@@ -369,12 +369,12 @@ def plot_sys_breakdown(info, binning, deviations, total_unc, stat_unc, niter, st
     (same total as the main plot: all sources and the stat uncertainty in quadrature).
     """
     fig, ax = plt.subplots(figsize=(10, 7))
-    ax.stairs(100 * total_unc, binning, label='Total', zorder=3, **SYS_BREAKDOWN_STYLE['Total'])
+    ax.stairs(100 * total_unc, binning, zorder=3, **SYS_BREAKDOWN_STYLE['Total'])
 
     for label, dev in deviations.items():
-        ax.stairs(100 * np.abs(dev), binning, label=label, **SYS_BREAKDOWN_STYLE.get(label, {}))
+        ax.stairs(100 * np.abs(dev), binning, **SYS_BREAKDOWN_STYLE.get(label, {'label': label}))
     if np.any(stat_unc > 0):
-        ax.stairs(100 * stat_unc, binning, label='Stat', **SYS_BREAKDOWN_STYLE['Stat'])
+        ax.stairs(100 * stat_unc, binning, **SYS_BREAKDOWN_STYLE['Stat'])
 
     if info.logx:
         ax.set_xscale('log')
@@ -383,7 +383,7 @@ def plot_sys_breakdown(info, binning, deviations, total_unc, stat_unc, niter, st
     ax.set_ylim(0, 110 * np.max(total_unc))
     ax.set_xlabel(info.name)
     ax.set_ylabel('Relative uncertainty [%]')
-    ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.01), ncol=5, fontsize=16, frameon=False,
+    ax.legend(loc='lower center', bbox_to_anchor=(0.5, 1.01), ncol=3, fontsize=16, frameon=False,
               title=f'Iteration {niter}', title_fontsize=20)
     fig.tight_layout()
     return fig
