@@ -597,39 +597,18 @@ def HistRoutine(
                     markeredgewidth=3,
                 )
 
-            # Add uncertainties
-            if uncertainty is not None:
-                for ibin in range(len(binning) - 1):
-                    xup = binning[ibin + 1]
-                    xlow = binning[ibin]
-                    ax1.fill_between(
-                        np.array([xlow, xup]),
-                        1.0 + uncertainty[ibin],
-                        1.0 - uncertainty[ibin],
-                        alpha=0.1,
-                        color="k",
-                    )
-                    # Overlay hatch using bar
-                    ax1.bar(
-                        (xlow + xup) / 2,
-                        2 * uncertainty[ibin],
-                        width=(xup - xlow),
-                        bottom=1.0 - uncertainty[ibin],
-                        hatch="//",
-                        color="none",
-                        edgecolor="grey",
-                        label="Systematic Uncertainty",
-                    )
-
-    if show_top_band and uncertainty is not None:
-        band = dict(
-            x=xaxis,
-            height=2 * uncertainty * reference_hist,
-            width=np.diff(binning),
-            bottom=reference_hist * (1 - uncertainty),
-        )
-        ax0.bar(**band, color="k", alpha=0.2)
-        ax0.bar(**band, hatch="//", color="none", edgecolor="grey")
+    # Systematic uncertainty bands
+    if uncertainty is not None:
+        band_style = dict(width=np.diff(binning), color="k", alpha=0.25, linewidth=0)
+        if plot_ratio:
+            ax1.bar(xaxis, 2 * uncertainty, bottom=1 - uncertainty, **band_style)
+        if show_top_band:
+            ax0.bar(
+                xaxis,
+                2 * uncertainty * reference_hist,
+                bottom=reference_hist * (1 - uncertainty),
+                **band_style,
+            )
 
     ## draw data points at 1 with stat uncertainties on the bottom panel
     # Default (None) keeps the original behavior: only draw them when the reference is data
