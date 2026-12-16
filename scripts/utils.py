@@ -117,18 +117,18 @@ def get_ylim(var):
     if var == "jet_centauro_pt":
         return 1e-3, 8
     if var == "zjet_centauro":
-        return 0, 4
+        return 0.48, 5
     if var == "jet_pt":
         # return 1e-5, 1
-        return 1e-5, 12
+        return 4e-5, 12
     if var == "jet_breit_pt":
-        return 1e-4, 10
+        return 2e-4, 10
     if "deltaphi" in var:
-        return 1e-3, 350
+        return 3e-2, 60
     if "tau" in var:
         return 0, 1.2
     if var == "zjet":
-        return 0, 10
+        return 0, 13
     if var == "zjet_breit":
         return 0, 3
     if var == "Delta_zjet":
